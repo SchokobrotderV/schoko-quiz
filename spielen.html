@@ -70,6 +70,12 @@
       <p class="hinweis klein nur-desktop" data-i18n="leertasteHinweis">Tipp: Leertaste drückt den Buzzer.</p>
     </div>
     <div id="mcBereich" class="mc-bereich" hidden></div>
+    <div id="eingabeBereich" class="eingabe-bereich" hidden>
+      <form id="eingabeForm" class="eingabe-form" autocomplete="off">
+        <input id="eingabeFeld" class="eingabe" type="text" maxlength="200" enterkeyhint="send" data-i18n-ph="eingabePlatzhalter" aria-label="Antwort">
+        <button id="eingabeSenden" class="knopf gross-knopf" type="submit" data-i18n="btnEingabeSenden">Senden</button>
+      </form>
+    </div>
     <div id="rueckmeldung" class="rueckmeldung" aria-live="polite" hidden></div>
     <div class="karte">
       <h3 class="ohne-abstand" data-i18n="punkteTitel">Punkte</h3>

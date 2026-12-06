@@ -6,7 +6,7 @@ function Start-TestChrome([int]$Port = 9333) {
   $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
   $profil = Join-Path $env:TEMP ("sq-test-" + [guid]::NewGuid().ToString('N').Substring(0,8))
   $args = @('--headless=new', "--remote-debugging-port=$Port", "--user-data-dir=$profil", '--no-first-run', '--no-default-browser-check',
-    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=IntensiveWakeUpThrottling',
     '--autoplay-policy=no-user-gesture-required', '--window-size=1400,1000', 'about:blank')
   $p = Start-Process -FilePath $chrome -ArgumentList $args -PassThru
   for ($i = 0; $i -lt 50; $i++) { try { Invoke-RestMethod "http://127.0.0.1:$Port/json/version" | Out-Null; return $p } catch { Start-Sleep -Milliseconds 200 } }

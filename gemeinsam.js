@@ -81,6 +81,13 @@
   };
   SQ.CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // ohne I, L, O, 0, 1 (verwechselbar)
   SQ.normCode = function (s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); };
+  // Antworten vergleichen: Groß/klein, Leerzeichen und Umlaut-Schreibweise (ä/ae, ö/oe, ü/ue, ß/ss) egal
+  SQ.normAntwort = function (s) {
+    s = String(s || "");
+    try { s = s.normalize("NFC"); } catch (e) { }
+    return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/\s+/g, ""); // auch „Mäuse speck“ = „Mäusespeck“
+  };
+  SQ.antwortPasst = function (eingabe, loesung) { var a = SQ.normAntwort(eingabe); return !!a && a === SQ.normAntwort(loesung); };
   SQ.normName = function (s) { return String(s || "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 20); };
 
   // Nur sichere Bildquellen anzeigen

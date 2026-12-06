@@ -24,7 +24,19 @@ try {
   return [r1.fragen.length, r1.fehler.length, r1.fragen[0].text, r1.fragen[1].richtig, r2.fragen[0].antwort, r3.fragen[0].text, rund.fragen.length, rund.fehler.length, j.length, j[0].fragen.length].join('|');
 })()
 "@
-  Check 'CSV/JSON: Semikolon, Anführungszeichen, Tab, Excel-ANSI, Vorlage, Sicherung' ($csv -eq '2|1|Was ist "Käse"; lecker?|2|Schoko|Süß?|3|0|1|5') $csv
+  Check 'CSV/JSON: Semikolon, Anführungszeichen, Tab, Excel-ANSI, Vorlage, Sicherung' ($csv -eq '2|1|Was ist "Käse"; lecker?|2|Schoko|Süß?|4|0|1|6') $csv
+  $ein = Js $host1 @"
+(() => {
+  const v = SQ.csvZuFragen(SQ.csvVorlage()).fragen.find(f => f.typ === 'eingabe');
+  const r = SQ.csvZuFragen('Typ;Frage;Antwort;A;B;C;D;Richtig;Punkte;Zeit\r\neingabe;Hauptstadt der Schweiz?;Bern;;;;;;2;45\r\nEintippen;Zweite?;Köln;;;;;;;\r\n');
+  const rund = SQ.csvZuFragen(SQ.fragenZuCsv(r.fragen)).fragen;
+  const q = SQ.neuesQuiz('e'); q.fragen = r.fragen;
+  const j = SQ.importJson(SQ.exportJson([q]))[0].fragen;
+  const n = [SQ.antwortPasst('  maeuse   SPECK ', 'Mäusespeck'), SQ.antwortPasst('Strasse', 'Straße'), SQ.antwortPasst('Gruesse', 'Grüße'), SQ.antwortPasst('Mausespeck', 'Mäusespeck'), SQ.antwortPasst('', '')];
+  return [!!v && v.zeit, r.fragen.length, r.fehler.length, r.fragen.map(f => f.typ + ':' + f.antwort + ':' + f.punkte + ':' + f.zeit).join(','), rund.map(f => f.typ).join(','), j.map(f => f.typ + ':' + f.zeit).join(','), n.join(',')].join('|');
+})()
+"@
+  Check 'Antwort eintippen: CSV-Vorlage, CSV-Import/Export, JSON, Vergleich (ä/ae, ß/ss, Leerzeichen, groß/klein)' ($ein -eq '30|2|0|eingabe:Bern:2:45,eingabe:Köln:null:null|eingabe,eingabe|eingabe:45,eingabe:null|true,true,true,false,false') $ein
   $reihe = Js $host1 @"
 (() => {
   const neu = SQ.neuesQuiz('x').einstellungen.reiheNachFalsch;
@@ -48,6 +60,9 @@ try {
   f.bild = await SQ.bildZuDatenUrl(new File([blob], 'bild.png', { type: 'image/png' }));
   window.__bildKB = Math.round(f.bild.length / 1024);
   q.fragen.splice(2, 0, f);
+  // Antwort eintippen (vor der Bildfrage): Frage 3
+  const e = SQ.neueFrage('eingabe'); e.text = 'Wie heißt die weiße, flauschige Süßigkeit aus Schaum?'; e.antwort = 'Mäusespeck'; e.zeit = 60;
+  q.fragen.splice(2, 0, e);
   await SQ.speichereQuiz(q);
   return q.id;
 })()
@@ -56,6 +71,9 @@ try {
   Js $host1 "SQ.editorOeffne('$quizId'), 1" | Out-Null
   $ok = Wait-Js $host1 "[...document.querySelectorAll('#editor label.haken')].some(l => l.textContent.includes('Nächste in der Reihe') && l.querySelector('input').checked)" 10
   Check 'Editor: Einstellung „Nächster in der Reihe“ sichtbar, standardmäßig an' $ok
+  $ok = Wait-Js $host1 "(() => { const k = document.querySelectorAll('.frage-edit')[2]; return k && k.classList.contains('ist-eingabe') && k.querySelector('select').value === 'eingabe' && [...k.querySelectorAll('input')].some(i => i.value === 'Mäusespeck') && [...k.querySelectorAll('.zeile-label')].some(l => l.textContent.includes('Zeitlimit')); })()" 5
+  Check 'Editor: Frage 3 als „Antwort eintippen“ mit Antwort und Zeitlimit' $ok
+  Check 'Editor: Knopf „+ Antwort-eintippen-Frage“' ((Js $host1 "[...document.querySelectorAll('#editor button')].some(b => b.textContent.includes('Antwort-eintippen'))") -eq $true)
   if ($BilderReihe) {
     Js $host1 "(() => { const l = [...document.querySelectorAll('#editor label.haken')].find(l => l.textContent.includes('Nächste in der Reihe')); l.closest('.karte').scrollIntoView({ block: 'center' }); l.style.outline = '3px solid #e8a33d'; l.style.outlineOffset = '4px'; return 1; })()" | Out-Null
     Start-Sleep -Milliseconds 300
@@ -203,7 +221,58 @@ try {
   Check 'Spieler 3 sieht „falsch“, richtige Option markiert' (Wait-Js $sp[2] "document.getElementById('rueckmeldung').classList.contains('schlecht') && document.querySelectorAll('.mc-knopf')[1].classList.contains('richtig')" 5)
   Check 'Anzeige zeigt Verteilung' (Wait-Js $anz "document.querySelectorAll('.anz-option-zahl').length === 4 && document.querySelector('.anz-option.richtig')" 5)
 
-  # ---------- Frage 3: Bildfrage (große Nachricht) ----------
+  # ---------- Frage 3: Antwort eintippen ----------
+  function Tippe($tab, [string]$Text) { Js $tab "(() => { document.getElementById('eingabeFeld').value = '$Text'; document.getElementById('eingabeForm').requestSubmit(); return 1; })()" | Out-Null }
+  function Eingabe-Von([string]$Name) { return Js $host1 "(() => { const R = SQ.host.raum(); const s = Object.values(R.spieler).find(s => s.name === '$Name'); return R.eingaben[s.id] || ''; })()" }
+  function Zeile-Host([string]$Name) { return "[...document.querySelectorAll('.eingabe-zeile')].find(z => z.querySelector('.eingabe-name').textContent === '$Name')" }
+  Js $host1 "SQ.host._test.weiter()" | Out-Null
+  $ok = $true; foreach ($t in $sp) { $ok = $ok -and (Wait-Js $t "!document.getElementById('eingabeBereich').hidden && !document.getElementById('eingabeFeld').disabled && document.getElementById('buzzerBereich').hidden && document.getElementById('mcBereich').hidden" 10) }
+  Check 'Eintippen: Textfeld bei allen Spielern' $ok
+  Check 'Eintippen: Zeitlimit läuft beim Spieler' (Wait-Js $sp[0] "!document.getElementById('uhr').hidden && /\d+ s/.test(document.getElementById('uhr').textContent)" 5)
+  Check 'Eintippen: Antwort NICHT beim Spieler' ((Js $sp[0] "document.body.innerText.includes('Mäusespeck')") -eq $false)
+  Check 'Eintippen: Typ beim Spieler angezeigt' ((Js $sp[0] "document.getElementById('frageNr').textContent.includes('Antwort eintippen')") -eq $true)
+  Tippe $sp[0] '  maeuse   SPECK '
+  Tippe $sp[1] 'Gummibärchen'
+  Tippe $sp[2] 'MÄUSESPECK'
+  $ok = Wait-Js $host1 "Object.keys(SQ.host.raum().eingaben).length === 3" 10
+  Check 'Eintippen: Host hat 3 Antworten' $ok (Js $host1 "JSON.stringify(SQ.host.raum().eingaben)")
+  Check 'Eintippen: Cem „MÄUSESPECK“ passt (vor dem Ändern)' (Wait-Js $host1 "$(Zeile-Host 'Çem Ünal').querySelector('.eingabe-passt')" 5)
+  Tippe $sp[2] 'Lakritz'
+  Check 'Eintippen: Antwort ändern (Cem jetzt „Lakritz“)' (Wait-Js $host1 "Object.values(SQ.host.raum().spieler).some(s => s.name === 'Çem Ünal' && SQ.host.raum().eingaben[s.id] === 'Lakritz')" 5) (Eingabe-Von 'Çem Ünal')
+  Check 'Eintippen: Spieler sieht „Antwort abgegeben“ und „Ändern“' (Wait-Js $sp[0] "document.getElementById('rueckmeldung').textContent.includes('Antwort abgegeben') && document.getElementById('eingabeSenden').textContent === 'Ändern'" 5) (Js $sp[0] "document.getElementById('rueckmeldung').textContent")
+  Check 'Eintippen: Anzeige zeigt „3 Antworten“' (Wait-Js $anz "document.querySelector('.anz-abgegeben') && document.querySelector('.anz-abgegeben').textContent.includes('3')" 5)
+  Check 'Eintippen: Anzeige zeigt keine Antworten der Spieler' ((Js $anz "/Gummi|Lakritz|maeuse/i.test(document.body.innerText)") -eq $false)
+  # Host-Tab nach vorne holen (Hintergrund-Tabs werden vom Browser seltener gezeichnet)
+  Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null
+  Wait-Js $host1 "$(Zeile-Host 'Çem Ünal').querySelector('.eingabe-text').textContent === 'Lakritz'" 10 | Out-Null
+  $vor = Js $host1 "(() => { const f = n => [...document.querySelectorAll('.eingabe-zeile')].find(z => z.querySelector('.eingabe-name').textContent === n); return ['Anna', 'Bernd', 'Çem Ünal'].map(n => { const z = f(n); return n + ':' + (z.querySelector('.eingabe-passt') ? 'passt' : '-') + ':' + (z.querySelector('.eingabe-ja').getAttribute('aria-pressed') === 'true' ? 'R' : 'F'); }).join(','); })()"
+  Check 'Eintippen: Host-Hinweis „passt“ und Vorauswahl (Anna richtig, Bernd/Cem falsch)' ($vor -eq 'Anna:passt:R,Bernd:-:F,Çem Ünal:-:F') ($vor + ' / ' + (Js $host1 "JSON.stringify(SQ.host.raum().eingaben) + ' ' + JSON.stringify(SQ.host.raum().eingabeMark) + ' ' + document.querySelector('.eingabe-liste').innerText.replace(/\n+/g, ' / ') + ' | Fehler: ' + __fehler.join(' | ') + ' | aktiv: ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 120))"))
+  Start-Sleep -Milliseconds 300
+  if ($Bilder) { Save-Shot $host1 (Join-Path $projekt 'screenshot-eingabe-host.png'); Save-Shot $sp[0] (Join-Path $projekt 'screenshot-eingabe-spieler.png') }
+  # Host markiert Bernd von Hand als richtig
+  Js $host1 "$(Zeile-Host 'Bernd').querySelector('.eingabe-ja').click(), 1" | Out-Null
+  Check 'Eintippen: Host markiert Bernd als richtig' (Wait-Js $host1 "$(Zeile-Host 'Bernd').querySelector('.eingabe-ja').getAttribute('aria-pressed') === 'true' && document.getElementById('eingabeBestaetigenKnopf').textContent.includes('2 richtig')" 5)
+  # Zeit läuft ab (simuliert) -> Antworten geschlossen, aber noch nicht gewertet
+  Check 'Eintippen: Knopf „Antworten schließen“ da' ((Js $host1 "!!document.getElementById('eingabeSchliessenKnopf')") -eq $true)
+  Js $host1 "(() => { SQ.host.raum().mcEnde = Date.now() - 1; return 1; })()" | Out-Null
+  Check 'Eintippen: Zeit um -> Antworten geschlossen, noch nicht aufgelöst' (Wait-Js $host1 "SQ.host.raum().eingabeZu && !SQ.host.raum().aufgeloest && !document.getElementById('eingabeSchliessenKnopf')" 5)
+  Check 'Eintippen: Spieler kann nicht mehr tippen' (Wait-Js $sp[2] "document.getElementById('eingabeFeld').disabled && document.getElementById('rueckmeldung').textContent.includes('geschlossen')" 5) (Js $sp[2] "document.getElementById('rueckmeldung').textContent")
+  Tippe $sp[2] 'Mäusespeck'
+  Start-Sleep -Milliseconds 400
+  Check 'Eintippen: späte Antwort wird nicht angenommen' ((Eingabe-Von 'Çem Ünal') -eq 'Lakritz') (Eingabe-Von 'Çem Ünal')
+  Check 'Eintippen: Markierung bleibt nach Schließen' ((Js $host1 "$(Zeile-Host 'Bernd').querySelector('.eingabe-ja').getAttribute('aria-pressed')") -eq 'true')
+  # Bestätigen -> Punkte
+  Js $host1 "document.getElementById('eingabeBestaetigenKnopf').click(), 1" | Out-Null
+  Start-Sleep -Milliseconds 400
+  $punkte = Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.punkte).sort().join(', ')"
+  Check 'Eintippen: Punkte für Anna und Bernd' ($punkte -eq 'Anna=3, Bernd=2, Çem Ünal=0') $punkte
+  Check 'Eintippen: Anna sieht „Richtig“ und die Lösung' (Wait-Js $sp[0] "document.getElementById('rueckmeldung').classList.contains('gut') && document.getElementById('rueckmeldung').textContent.includes('Mäusespeck')" 5) (Js $sp[0] "document.getElementById('rueckmeldung').textContent")
+  Check 'Eintippen: Cem sieht „falsch“' (Wait-Js $sp[2] "document.getElementById('rueckmeldung').classList.contains('schlecht')" 5)
+  Check 'Eintippen: Anzeige zeigt Lösung und wer richtig lag' (Wait-Js $anz "document.getElementById('anzLoesung').textContent.includes('Mäusespeck') && document.querySelector('.anz-eingabe-richtig') && document.querySelector('.anz-eingabe-richtig').textContent.includes('Anna') && document.querySelector('.anz-eingabe-richtig').textContent.includes('Bernd') && !document.querySelector('.anz-eingabe-richtig').textContent.includes('Çem')" 5) (Js $anz "document.getElementById('anzFrage').innerText.replace(/\n+/g, ' / ')")
+  Check 'Eintippen: Host zeigt Ergebnis, keine Knöpfe mehr' (Wait-Js $host1 "!document.getElementById('eingabeBestaetigenKnopf') && document.querySelectorAll('.eingabe-zeile.richtig').length === 2" 5)
+  if ($Bilder) { Start-Sleep -Milliseconds 400; Save-Shot $anz (Join-Path $projekt 'screenshot-eingabe-anzeige.png') }
+
+  # ---------- Frage 4: Bildfrage (große Nachricht) ----------
   Js $host1 "SQ.host._test.weiter()" | Out-Null
   Check 'Bild kommt beim Spieler an (große Daten-URL)' (Wait-Js $sp[0] "!document.getElementById('frageBild').hidden && document.getElementById('frageBild').src.startsWith('data:image') && document.getElementById('frageBild').naturalWidth > 100" 15)
   Check 'Bild auf der Anzeige' (Wait-Js $anz "!document.getElementById('anzBild').hidden && document.getElementById('anzBild').naturalWidth > 100" 10)
@@ -213,7 +282,7 @@ try {
   Reload-Tab $sp[0]
   $ok = Wait-Js $host1 "(() => { const s = Object.values(SQ.host.raum().spieler).find(s => s.name === 'Anna'); return s && s.online && s.id === '$idVorher'; })()" 25
   Check 'Spieler-Neuladen: gleiche ID, wieder online' $ok
-  Check 'Spieler-Neuladen: Punkte behalten (2)' (Wait-Js $sp[0] "document.getElementById('ichPunkte').textContent.startsWith('2 ')" 10) (Js $sp[0] "document.getElementById('ichPunkte').textContent")
+  Check 'Spieler-Neuladen: Punkte behalten (3)' (Wait-Js $sp[0] "document.getElementById('ichPunkte').textContent.startsWith('3 ')" 10) (Js $sp[0] "document.getElementById('ichPunkte').textContent")
   Check 'Spieler-Neuladen: Bild wieder da' (Wait-Js $sp[0] "!document.getElementById('frageBild').hidden" 10)
   Check 'Nur 3 Spieler (kein Duplikat)' ((Js $host1 "Object.keys(SQ.host.raum().spieler).length") -eq 3)
 
@@ -228,7 +297,7 @@ try {
   Check 'Host-Neuladen: Raum mit gleichem Code fortgesetzt' $ok (Js $host1 "document.getElementById('raumStatus').textContent")
   $ok = Wait-Js $host1 "Object.values(SQ.host.raum().spieler).filter(s => s.online).length === 2" 45
   Check 'Host-Neuladen: Spieler verbinden sich selbst neu' $ok (Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.punkte + (s.online ? '' : '(off)')).join(', ')")
-  Check 'Host-Neuladen: Punkte erhalten' ((Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.punkte).sort().join(', ')") -eq 'Anna=2, Bernd=1')
+  Check 'Host-Neuladen: Punkte erhalten' ((Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.punkte).sort().join(', ')") -eq 'Anna=3, Bernd=2')
   Check 'Host-Neuladen: Anzeige wieder verbunden' (Wait-Js $anz "document.getElementById('anzStatus').hidden && !document.getElementById('anzFrage').hidden" 30)
 
   # ---------- Ende + Raum schließen ----------

@@ -10,6 +10,12 @@ Alles läuft im Browser. Es gibt keinen eigenen Server: Die Mitspieler verbinden
 | --- | --- |
 | ![Spieler](screenshot-spieler.png) | ![Anzeige](screenshot-anzeige.png) |
 
+„Antwort eintippen“: Host-Ansicht, Spieler, Anzeige nach dem Bestätigen
+
+| Host | Spieler | Anzeige |
+| --- | --- | --- |
+| ![Host](screenshot-eingabe-host.png) | ![Spieler](screenshot-eingabe-spieler.png) | ![Anzeige](screenshot-eingabe-anzeige.png) |
+
 ## Die drei Seiten
 
 | Datei | Für wen | Was |
@@ -40,11 +46,13 @@ keine Handys – die Seite zeigt dazu einen Hinweis. Richtig rund wird es, sobal
 ## Fragen hochladen
 
 - **Editor** im Browser: Buzzer-Fragen (freie Antwort, du entscheidest) und Multiple Choice (2–6 Antworten,
-  automatische Wertung, optionales Zeitlimit), Punkte pro Frage, Bild per Link oder Upload
-  (wird automatisch auf höchstens ca. 340 KB verkleinert).
+  automatische Wertung, optionales Zeitlimit), **Antwort eintippen** (alle tippen ihre Antwort am Handy/PC ein und
+  können sie bis zum Schluss ändern; du siehst alle Antworten mit Hinweis „passt“ – Groß/klein, Leerzeichen und
+  ä/ae, ö/oe, ü/ue, ß/ss sind egal –, markierst richtig/falsch und bestätigst; optionales Zeitlimit),
+  Punkte pro Frage, Bild per Link oder Upload (wird automatisch auf höchstens ca. 340 KB verkleinert).
 - **CSV aus Excel**: Vorlage herunterladen, ausfüllen, speichern. Semikolon oder Tab als Trennzeichen,
   UTF-8 oder normales Excel-CSV (Umlaute gehen in beiden Fällen). Spalten:
-  `Typ; Frage; Antwort; A; B; C; D; Richtig; Punkte; Zeit; Bild` (Typ = `buzzer` oder `mc`, Richtig = A–D).
+  `Typ; Frage; Antwort; A; B; C; D; Richtig; Punkte; Zeit; Bild` (Typ = `buzzer`, `mc` oder `eingabe` für „Antwort eintippen“, Richtig = A–D).
   Zeilen mit Fehlern werden übersprungen und mit Zeilennummer angezeigt.
 - **JSON-Sicherung**: alle Quizze inkl. hochgeladener Bilder als Datei sichern und wieder einlesen.
 

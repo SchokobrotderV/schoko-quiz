@@ -17,7 +17,8 @@
       code: "", quizId: q.id, quiz: q, einst: JSON.parse(JSON.stringify(q.einstellungen)),
       phase: "lobby", index: -1, spieler: {}, gebannt: {}, gesperrtRaum: false,
       buzzerFrei: false, runde: 0, buzzes: [], gesperrt: {}, urteil: null,
-      mcWahl: {}, mcEnde: null, aufgeloest: false
+      mcWahl: {}, mcEnde: null, aufgeloest: false,
+      eingaben: {}, eingabeMark: {}, eingabeZu: false, eingabeRichtig: null   // „Antwort eintippen“
     };
   }
   function starte(quizId) {
@@ -38,7 +39,7 @@
       q = SQ.saeubereQuiz(q);
       if (!q || !q.fragen.length) { SQ.ss.del(SS_KEY); return; }
       R = neuerRaum(q);
-      ["code", "einst", "phase", "index", "spieler", "gebannt", "gesperrtRaum", "buzzerFrei", "runde", "buzzes", "gesperrt", "urteil", "mcWahl", "mcEnde", "aufgeloest"].forEach(function (k) { if (g[k] !== undefined) R[k] = g[k]; });
+      ["code", "einst", "phase", "index", "spieler", "gebannt", "gesperrtRaum", "buzzerFrei", "runde", "buzzes", "gesperrt", "urteil", "mcWahl", "mcEnde", "aufgeloest", "eingaben", "eingabeMark", "eingabeZu", "eingabeRichtig"].forEach(function (k) { if (g[k] !== undefined) R[k] = g[k]; });
       if (R.index >= q.fragen.length) { R.index = q.fragen.length - 1; }
       Object.keys(R.spieler).forEach(function (id) { R.spieler[id].online = false; R.spieler[id].conn = null; R.spieler[id].ping = null; });
       R.buzzes = []; // Zeitstempel aus dem alten Tab sind nicht vergleichbar
@@ -119,7 +120,7 @@
           if (s.conn && jetzt - (s.conn._zuletzt || 0) > 9000) { try { s.conn.close(); } catch (e) { } verbindungWeg(s.conn); }
         });
       }
-      if (R.mcEnde && !R.aufgeloest && jetzt >= R.mcEnde) aufloesen();
+      if (R.mcEnde && !R.aufgeloest && jetzt >= R.mcEnde) zeitUm();
     }, 1000);
   }
   function alleVerbindungen() {
@@ -194,8 +195,9 @@
         return;
       case "buzz": if (sp) buzz(sp, d); return;
       case "antwort": if (sp) mcAntwort(sp, d); return;
+      case "eingabe": if (sp) eingabeAntwort(sp, d); return;
       case "tschuess":
-        if (sp) { delete R.spieler[sp.id]; R.buzzes = R.buzzes.filter(function (b) { return b.id !== sp.id; }); conn._weg = true; aendere(); }
+        if (sp) { delete R.spieler[sp.id]; delete R.eingaben[sp.id]; delete R.eingabeMark[sp.id]; R.buzzes = R.buzzes.filter(function (b) { return b.id !== sp.id; }); conn._weg = true; aendere(); }
         return;
     }
   }
@@ -277,12 +279,48 @@
       Object.keys(R.mcWahl).forEach(function (id) { if (R.mcWahl[id] === f.richtig && R.spieler[id]) R.spieler[id].punkte = runde2(R.spieler[id].punkte + pk); });
       R.mcEnde = null; clearTimeout(mcTimer);
     }
+    if (f.typ === "eingabe") {
+      // Bestätigen: alle als richtig markierten Antworten bekommen die Punkte
+      var pe = punkteFuer(f);
+      R.eingabeRichtig = Object.keys(R.eingaben).filter(function (id) { return R.spieler[id] && eingabeIstRichtig(id); });
+      R.eingabeRichtig.forEach(function (id) { R.spieler[id].punkte = runde2(R.spieler[id].punkte + pe); });
+      R.eingabeZu = true; R.mcEnde = null; clearTimeout(mcTimer);
+    }
     R.aufgeloest = true; R.buzzerFrei = false;
     aendere();
   }
+  function zeitUm() {
+    var f = frage();
+    if (f && f.typ === "eingabe") eingabeSchliessen(); else aufloesen();
+  }
   function planeMcEnde() {
     clearTimeout(mcTimer);
-    if (R.mcEnde) mcTimer = setTimeout(function () { if (R && R.mcEnde && !R.aufgeloest && Date.now() >= R.mcEnde - 30) aufloesen(); }, Math.max(0, R.mcEnde - Date.now()));
+    if (R.mcEnde) mcTimer = setTimeout(function () { if (R && R.mcEnde && !R.aufgeloest && Date.now() >= R.mcEnde - 30) zeitUm(); }, Math.max(0, R.mcEnde - Date.now()));
+  }
+
+  // ---------- Antwort eintippen ----------
+  function eingabeAntwort(sp, d) {
+    var f = frage();
+    if (R.phase !== "frage" || !f || f.typ !== "eingabe" || R.aufgeloest || R.eingabeZu || d.nr !== R.index) return;
+    if (R.mcEnde && Date.now() > R.mcEnde + 500) return;
+    var text = String(d.text === undefined || d.text === null ? "" : d.text).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200);
+    if (text) R.eingaben[sp.id] = text; else delete R.eingaben[sp.id];
+    delete R.eingabeMark[sp.id]; // neue Antwort: Markierung des Hosts gilt nicht mehr
+    aendere();
+  }
+  function eingabePasst(id) { var f = frage(); return !!(f && R.eingaben[id] && SQ.antwortPasst(R.eingaben[id], f.antwort)); }
+  function eingabeIstRichtig(id) { return R.eingabeMark[id] !== undefined ? !!R.eingabeMark[id] : eingabePasst(id); }
+  function eingabeMarkieren(id, richtig) {
+    var f = frage();
+    if (!f || f.typ !== "eingabe" || R.aufgeloest || !R.eingaben[id]) return;
+    R.eingabeMark[id] = !!richtig;
+    aendere();
+  }
+  function eingabeSchliessen() {
+    var f = frage();
+    if (!f || f.typ !== "eingabe" || R.aufgeloest || R.eingabeZu) return;
+    R.eingabeZu = true; R.mcEnde = null; clearTimeout(mcTimer);
+    aendere();
   }
   function geheZu(i) {
     if (!R) return;
@@ -291,8 +329,9 @@
     var f = R.quiz.fragen[i];
     R.index = i; R.phase = "frage";
     R.buzzes = []; R.gesperrt = {}; R.urteil = null; R.mcWahl = {}; R.aufgeloest = false; R.runde++;
+    R.eingaben = {}; R.eingabeMark = {}; R.eingabeZu = false; R.eingabeRichtig = null;
     R.buzzerFrei = f.typ === "buzzer" && !!R.einst.autoFreigabe;
-    R.mcEnde = f.typ === "mc" && f.zeit ? Date.now() + f.zeit * 1000 : null;
+    R.mcEnde = f.typ !== "buzzer" && f.zeit ?Date.now() + f.zeit * 1000 : null;
     planeMcEnde();
     aendere();
   }
@@ -305,7 +344,7 @@
     if (!confirm(t("kickFrage", sp.name))) return;
     R.gebannt[sp.token] = true;
     if (sp.conn) { var c = sp.conn; c._weg = true; sende(c, { t: "gekickt" }); setTimeout(function () { try { c.close(); } catch (e) { } }, 400); }
-    delete R.spieler[id]; delete R.mcWahl[id];
+    delete R.spieler[id]; delete R.mcWahl[id]; delete R.eingaben[id]; delete R.eingabeMark[id];
     R.buzzes = R.buzzes.filter(function (b) { return b.id !== id; });
     aendere();
   }
@@ -339,13 +378,16 @@
     };
     if (f && R.aufgeloest) {
       z.loesung = { antwort: f.antwort, richtig: f.typ === "mc" ? f.richtig : null, verteilung: f.typ === "mc" ? verteilung(f) : null };
+      if (f.typ === "eingabe") z.loesung.richtigeNamen = (R.eingabeRichtig || []).map(function (id) { return R.spieler[id] ? R.spieler[id].name : null; }).filter(Boolean);
     }
     if (f && f.typ === "mc") z.mc = { abgegeben: Object.keys(R.mcWahl).length, restMs: R.mcEnde ? Math.max(0, R.mcEnde - Date.now()) : null };
+    if (f && f.typ === "eingabe") { z.mc = { abgegeben: Object.keys(R.eingaben).length, restMs: R.mcEnde ? Math.max(0, R.mcEnde - Date.now()) : null }; z.eingabeZu = !!R.eingabeZu; }
     var fk = R.phase + ":" + R.index;
     if (conn._frageKey !== fk) { z.frage = R.phase === "frage" ? oeffentlicheFrage(f) : null; conn._frageKey = fk; }
     if (conn._rolle === "spieler" && conn._sid && R.spieler[conn._sid]) {
       var s = R.spieler[conn._sid];
-      z.du = { id: s.id, name: s.name, punkte: s.punkte, gesperrt: !!R.gesperrt[s.id], wahl: R.mcWahl[s.id] === undefined ? null : R.mcWahl[s.id] };
+      z.du = { id: s.id, name: s.name, punkte: s.punkte, gesperrt: !!R.gesperrt[s.id], wahl: R.mcWahl[s.id] === undefined ? null : R.mcWahl[s.id],
+        eingabe: R.eingaben[s.id] || null, eingabeRichtig: R.aufgeloest && R.eingabeRichtig ? R.eingabeRichtig.indexOf(s.id) >= 0 : null };
     }
     return z;
   }
@@ -431,8 +473,8 @@
       return;
     }
     SQ.$("frageTitel").textContent = t("frageVon", R.index + 1, R.quiz.fragen.length);
-    typ.textContent = (f.typ === "mc" ? t("typMc") : t("typBuzzer")) + " · " + t("punkteKurz", punkteFuer(f));
-    typ.classList.add(f.typ === "mc" ? "mc" : "typ-buzzer");
+    typ.textContent = (f.typ === "mc" ? t("typMc") : f.typ === "eingabe" ? t("typEingabe") : t("typBuzzer")) + " · " + t("punkteKurz", punkteFuer(f));
+    typ.classList.add(f.typ === "mc" ? "mc" : f.typ === "eingabe" ? "typ-eingabe" : "typ-buzzer");
     box.appendChild(h("p", { class: "frage-text", text: f.text || "–" }));
     if (f.bild) box.appendChild(h("img", { class: "frage-bild", src: f.bild, alt: "" }));
     if (f.typ === "mc") {
@@ -483,6 +525,7 @@
       box.appendChild(liste);
       return;
     }
+    if (f.typ === "eingabe") { renderEingabe(f, box, st); return; }
     karte.querySelector("h2").textContent = t("buzzerTitel");
     var erster = R.buzzes[0];
     if (R.aufgeloest) { st.textContent = t("aufgeloest"); }
@@ -527,6 +570,39 @@
     if (!R.aufgeloest && !erster) reihe.appendChild(h("button", { class: "knopf leise", type: "button", text: R.buzzerFrei ? t("btnBuzzerSperren") : t("btnBuzzerFrei"), onclick: buzzerUmschalten }));
     reihe.appendChild(h("button", { class: "knopf leise", type: "button", text: t("btnBuzzerReset"), onclick: buzzerZuruecksetzen }));
     box.appendChild(reihe);
+  }
+  function renderEingabe(f, box, st) {
+    SQ.$("buzzerKarte").querySelector("h2").textContent = t("eingabeTitel");
+    var alle = rangliste(), on = alle.filter(function (s) { return s.online; }).length, ab = Object.keys(R.eingaben).length;
+    st.textContent = R.aufgeloest ? t("aufgeloest") : (R.eingabeZu ? t("eingabeZu") + " · " : "") + t("abgegeben", ab, on);
+    if (!R.aufgeloest && on && ab >= on) st.classList.add("gut");
+    if (R.mcEnde && !R.aufgeloest) box.appendChild(h("div", { class: "uhr", id: "hostUhr", text: restText() }));
+    box.appendChild(h("p", { class: "klein", text: R.aufgeloest ? t("eingabeAufgeloestText") : (R.eingabeZu ? t("eingabeZuText") : t("eingabeLaeuftText")) }));
+    var liste = h("ul", { class: "eingabe-liste" }), richtigZahl = 0;
+    // Wer geantwortet hat zuerst, danach die übrigen
+    alle.filter(function (s) { return R.eingaben[s.id]; }).concat(alle.filter(function (s) { return !R.eingaben[s.id]; })).forEach(function (s) {
+      var text = R.eingaben[s.id], passt = eingabePasst(s.id);
+      var richtig = R.aufgeloest ? !!(R.eingabeRichtig && R.eingabeRichtig.indexOf(s.id) >= 0) : (text ? eingabeIstRichtig(s.id) : false);
+      if (richtig) richtigZahl++;
+      var knoepfe = null;
+      if (text && !R.aufgeloest) {
+        knoepfe = h("span", { class: "eingabe-knoepfe" },
+          h("button", { class: "mini-knopf eingabe-ja" + (richtig ? " an" : ""), type: "button", text: "✔", title: t("eingabeRichtigMarkieren", s.name), "aria-label": t("eingabeRichtigMarkieren", s.name), "aria-pressed": richtig ? "true" : "false", onclick: function () { eingabeMarkieren(s.id, true); } }),
+          h("button", { class: "mini-knopf eingabe-nein" + (!richtig ? " an" : ""), type: "button", text: "✘", title: t("eingabeFalschMarkieren", s.name), "aria-label": t("eingabeFalschMarkieren", s.name), "aria-pressed": !richtig ? "true" : "false", onclick: function () { eingabeMarkieren(s.id, false); } }));
+      } else if (text) knoepfe = h("span", { class: "eingabe-ergebnis " + (richtig ? "gut" : "schlecht"), text: richtig ? "✔" : "✘" });
+      liste.appendChild(h("li", { class: "eingabe-zeile" + (!text ? " offen" : richtig ? " richtig" : " falsch"), "data-id": s.id },
+        h("span", { class: "eingabe-name", text: s.name }),
+        h("span", { class: "eingabe-text" + (text ? "" : " klein"), text: text || t("eingabeKeine") }),
+        passt ? h("span", { class: "abzeichen gut eingabe-passt", text: t("eingabePasst") }) : null,
+        knoepfe));
+    });
+    box.appendChild(liste);
+    if (!R.aufgeloest) {
+      var reihe = h("div", { class: "knopf-reihe" });
+      if (!R.eingabeZu) reihe.appendChild(h("button", { id: "eingabeSchliessenKnopf", class: "knopf leise", type: "button", text: t("btnEingabeSchliessen"), onclick: eingabeSchliessen }));
+      reihe.appendChild(h("button", { id: "eingabeBestaetigenKnopf", class: "knopf gut-knopf", type: "button", text: t("btnEingabeBestaetigen", richtigZahl), onclick: aufloesen }));
+      box.appendChild(reihe);
+    }
   }
   function pingText(s) { return s && s.ping !== null && s.ping !== undefined ? t("ping", s.ping) : ""; }
   function restText() { return R && R.mcEnde ? Math.ceil(Math.max(0, R.mcEnde - Date.now()) / 1000) + " s" : ""; }
@@ -592,9 +668,12 @@
   });
   uhrTimer = setInterval(function () { var u = SQ.$("hostUhr"); if (u) u.textContent = restText(); }, 250);
   SQ.beiSprache(function () { if (R) render(); });
+  // Im Hintergrund drosselt der Browser das Zeichnen; beim Zurückkommen sofort den aktuellen Stand zeigen
+  document.addEventListener("visibilitychange", function () { if (R && !document.hidden) render(); });
 
   // Testzugriff (nur lesend gedacht, für die lokalen Tests)
-  SQ.host._test = { raum: function () { return R; }, richtig: richtig, falsch: falsch, weiter: function () { geheZu(R.phase === "lobby" ? 0 : R.index + 1); }, aufloesen: aufloesen, reset: buzzerZuruecksetzen };
+  SQ.host._test = { raum: function () { return R; }, richtig: richtig, falsch: falsch, weiter: function () { geheZu(R.phase === "lobby" ? 0 : R.index + 1); }, aufloesen: aufloesen, reset: buzzerZuruecksetzen,
+    eingabeSchliessen: eingabeSchliessen, eingabeMarkieren: eingabeMarkieren };
 
   // Nach Neuladen: laufenden Raum automatisch fortsetzen
   if (SQ.ss.get(SS_KEY, "")) fortsetzen();

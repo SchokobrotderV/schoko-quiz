@@ -30,10 +30,11 @@
       if (!liste.length) box.appendChild(h("p", { class: "leer-text", text: t("keineQuizze") }));
       liste.forEach(function (q) {
         var mc = q.fragen.filter(function (f) { return f.typ === "mc"; }).length;
+        var ein = q.fragen.filter(function (f) { return f.typ === "eingabe"; }).length;
         box.appendChild(h("div", { class: "quiz-zeile" },
           h("div", { class: "quiz-zeile-text" },
             h("div", { class: "quiz-titel", text: q.titel || t("ohneTitel") }),
-            h("div", { class: "klein", text: t("anzahlFragen", q.fragen.length, q.fragen.length - mc, mc) + " · " + t("geaendert") + " " + datum(q.geaendert) })
+            h("div", { class: "klein", text: t("anzahlFragen", q.fragen.length, q.fragen.length - mc - ein, mc).replace(/\)$/, (ein ? t("anzahlEingabe", ein) : "") + ")") + " · " + t("geaendert") + " " + datum(q.geaendert) })
           ),
           h("div", { class: "knopf-reihe ohne-abstand" },
             h("button", { class: "knopf", type: "button", text: t("btnRaumStarten"), disabled: !q.fragen.length, title: q.fragen.length ? "" : t("keineFragen"), onclick: function () { SQ.host.starte(q.id); } }),
@@ -172,7 +173,8 @@
     box.appendChild(liste);
     box.appendChild(h("div", { class: "karte knopf-reihe" },
       h("button", { class: "knopf", type: "button", text: t("btnPlusBuzzer"), onclick: function () { q.fragen.push(SQ.neueFrage("buzzer")); speichereSpaeter(); zeichneEditor(); fokusLetzte(); } }),
-      h("button", { class: "knopf", type: "button", text: t("btnPlusMc"), onclick: function () { q.fragen.push(SQ.neueFrage("mc")); speichereSpaeter(); zeichneEditor(); fokusLetzte(); } })
+      h("button", { class: "knopf", type: "button", text: t("btnPlusMc"), onclick: function () { q.fragen.push(SQ.neueFrage("mc")); speichereSpaeter(); zeichneEditor(); fokusLetzte(); } }),
+      h("button", { class: "knopf", type: "button", text: t("btnPlusEingabe"), onclick: function () { q.fragen.push(SQ.neueFrage("eingabe")); speichereSpaeter(); zeichneEditor(); fokusLetzte(); } })
     ));
   }
   function fokusLetzte() { var l = document.querySelectorAll(".frage-edit textarea"); if (l.length) { l[l.length - 1].focus(); l[l.length - 1].scrollIntoView({ block: "center" }); } }
@@ -190,12 +192,13 @@
     var kopf = h("div", { class: "frage-edit-kopf" },
       h("strong", { text: t("frageNr", i + 1) }),
       h("select", { class: "eingabe", "aria-label": t("frageTyp"), onchange: function () {
-        f.typ = this.value === "mc" ? "mc" : "buzzer";
+        f.typ = SQ.normTyp(this.value);
         if (f.typ === "mc" && f.optionen.length < 2) f.optionen = ["", "", "", ""];
         neu();
       } },
         h("option", { value: "buzzer", selected: f.typ === "buzzer", text: t("typBuzzer") }),
-        h("option", { value: "mc", selected: f.typ === "mc", text: t("typMc") })
+        h("option", { value: "mc", selected: f.typ === "mc", text: t("typMc") }),
+        h("option", { value: "eingabe", selected: f.typ === "eingabe", text: t("typEingabe") })
       ),
       h("span", { class: "abstand" }),
       h("button", { class: "mini-knopf", type: "button", title: t("nachOben"), "aria-label": t("nachOben"), disabled: i === 0, text: "▲", onclick: function () { q.fragen.splice(i - 1, 0, q.fragen.splice(i, 1)[0]); neu(); } }),
@@ -207,8 +210,8 @@
       h("label", { class: "feld" }, h("span", { class: "feld-label", text: t("frageText") }),
         h("textarea", { class: "eingabe", rows: "2", maxlength: "2000", value: f.text, oninput: function () { f.text = this.value; speichereSpaeter(); } }))
     );
-    if (f.typ === "buzzer") {
-      koerper.appendChild(h("label", { class: "feld" }, h("span", { class: "feld-label", text: t("antwortNurHost") }),
+    if (f.typ !== "mc") {
+      koerper.appendChild(h("label", { class: "feld" }, h("span", { class: "feld-label", text: f.typ === "eingabe" ? t("antwortEingabeHost") : t("antwortNurHost") }),
         h("input", { class: "eingabe", type: "text", maxlength: "1000", value: f.antwort, oninput: function () { f.antwort = this.value; speichereSpaeter(); } })));
     } else {
       var opts = h("div", { class: "optionen-edit", role: "radiogroup", "aria-label": t("optionen") });
@@ -227,12 +230,12 @@
     var zeile = h("div", { class: "einstellungen" },
       h("label", { class: "zeile-label" }, h("span", { text: t("punkteFrage") }),
         h("input", { class: "zahl-eingabe", type: "number", step: "1", value: f.punkte === null ? "" : f.punkte, placeholder: String(q.einstellungen.plus), oninput: function () { f.punkte = this.value === "" ? null : Number(this.value); speichereSpaeter(); } })),
-      f.typ === "mc" ? h("label", { class: "zeile-label" }, h("span", { text: t("zeitFrage") }),
+      f.typ !== "buzzer" ? h("label", { class: "zeile-label" }, h("span", { text: t("zeitFrage") }),
         h("input", { class: "zahl-eingabe", type: "number", min: "0", max: "600", step: "1", value: f.zeit || "", placeholder: "–", oninput: function () { var z = parseInt(this.value, 10); f.zeit = z > 0 ? Math.min(600, z) : null; speichereSpaeter(); } })) : null
     );
     koerper.appendChild(zeile);
     koerper.appendChild(bildFeld(f));
-    return h("div", { class: "karte frage-edit" + (f.typ === "mc" ? " ist-mc" : "") }, kopf, koerper);
+    return h("div", { class: "karte frage-edit" + (f.typ === "mc" ? " ist-mc" : f.typ === "eingabe" ? " ist-eingabe" : "") }, kopf, koerper);
   }
 
   function bildFeld(f) {

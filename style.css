@@ -328,3 +328,23 @@ html.transparent .buehne { min-height: 0; }
 .spieler-name > .klein { display: block; }
 .punkte-steuerung { display: flex; gap: 4px; align-items: center; margin-left: auto; }
 .punkte-steuerung .mini-knopf { min-width: 36px; min-height: 36px; }
+
+/* ---------- Antwort eintippen ---------- */
+.frage-edit.ist-eingabe { border-left-color: #2fb35a; }
+.abzeichen.typ-eingabe { background: var(--gut-bg); color: var(--gut); border-color: transparent; }
+.eingabe-liste { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.eingabe-zeile { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 6px 10px; border-radius: 8px; background: var(--flaeche2); border: 1px solid var(--rand); }
+.eingabe-zeile.richtig { border: 2px solid var(--gut); background: var(--gut-bg); }
+.eingabe-zeile.offen { opacity: .65; }
+.eingabe-name { font-weight: 700; min-width: 7em; }
+.eingabe-text { flex: 1 1 10em; overflow-wrap: anywhere; font-weight: 600; }
+.eingabe-knoepfe { display: inline-flex; gap: 6px; }
+.eingabe-ja.an { background: #1e7b3a; border-color: #1e7b3a; color: #fff; }
+.eingabe-nein.an { background: var(--schlecht); border-color: var(--schlecht); color: #fff; }
+.eingabe-ergebnis { font-size: 1.2rem; }
+.eingabe-bereich { margin-bottom: 16px; }
+.eingabe-form { display: flex; gap: 8px; }
+.eingabe-form .eingabe { flex: 1 1 auto; min-width: 0; font-size: 1.2rem; padding: 12px; }
+.eingabe-form .knopf { flex: 0 0 auto; }
+.anz-eingabe-richtig { grid-column: 1 / -1; margin-top: 10px; font-size: 1.5rem; font-weight: 800; color: #9df0b5; }
+.anz-eingabe-niemand { grid-column: 1 / -1; margin-top: 10px; font-size: 1.3rem; opacity: .85; }

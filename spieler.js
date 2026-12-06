@@ -94,6 +94,7 @@
 
   function neuerZustand(d) {
     if (d.frage !== undefined) {
+      if (!frage || !d.frage || frage.nr !== d.frage.nr) $("eingabeFeld").value = ""; // neue Frage: Eingabefeld leeren
       frage = d.frage;
       gedruecktRunde = null;
     }
@@ -109,6 +110,9 @@
     if (urteil && urteil !== vorher.urteil && d.urteil.id === meineId) { if (d.urteil.richtig) SQ.ton.richtig(); else SQ.ton.falsch(); }
     if (d.aufgeloest && !vorher.aufgeloest && frage && frage.typ === "mc" && d.du && d.du.wahl !== null && d.loesung) {
       if (d.du.wahl === d.loesung.richtig) { SQ.ton.richtig(); SQ.vibriere(120); } else SQ.ton.falsch();
+    }
+    if (d.aufgeloest && !vorher.aufgeloest && frage && frage.typ === "eingabe" && d.du && d.du.eingabe) {
+      if (d.du.eingabeRichtig) { SQ.ton.richtig(); SQ.vibriere(120); } else SQ.ton.falsch();
     }
     vorher = { erster: erster, urteil: urteil, aufgeloest: d.aufgeloest };
     render();
@@ -149,6 +153,33 @@
     }
   }
 
+  // ---------- Antwort eintippen ----------
+  function kannEintippen() {
+    return !!(z && verbunden && z.phase === "frage" && frage && frage.typ === "eingabe" && !z.aufgeloest && !z.eingabeZu && !(mcDeadline && performance.now() > mcDeadline));
+  }
+  $("eingabeForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!kannEintippen()) return;
+    var text = $("eingabeFeld").value.trim().slice(0, 200);
+    if (!text) { $("eingabeFeld").focus(); return; }
+    if (verb.sende({ t: "eingabe", nr: z.nr, text: text })) {
+      SQ.vibriere(40); SQ.ton.klick();
+      z.du = z.du || {}; z.du.eingabe = text; // sofort zeigen, der Host bestätigt
+      $("eingabeFeld").value = text;
+      render();
+    }
+  });
+  function renderEingabe(an) {
+    $("eingabeBereich").hidden = !an;
+    if (!an) return;
+    var ich = z.du || {}, feld = $("eingabeFeld"), geht = kannEintippen();
+    // nach Neuladen die schon abgegebene Antwort wieder ins Feld (nie beim Tippen überschreiben)
+    if (ich.eingabe && !feld.value && document.activeElement !== feld) feld.value = ich.eingabe;
+    feld.disabled = !geht;
+    $("eingabeSenden").disabled = !geht;
+    $("eingabeSenden").textContent = ich.eingabe ? t("btnEingabeAendern") : t("btnEingabeSenden");
+  }
+
   // ---------- Anzeige ----------
   function renderVerbindung() {
     var v = $("verbindung");
@@ -159,7 +190,7 @@
     renderVerbindung();
     if (!z) {
       $("frageNr").textContent = ""; $("frageText").textContent = t("verbindeMitRaum", code);
-      $("frageBild").hidden = true; $("buzzerBereich").hidden = true; $("mcBereich").hidden = true; $("rueckmeldung").hidden = true; $("uhr").hidden = true;
+      $("frageBild").hidden = true; $("buzzerBereich").hidden = true; $("mcBereich").hidden = true; $("eingabeBereich").hidden = true; $("rueckmeldung").hidden = true; $("uhr").hidden = true;
       return;
     }
     var ich = z.du || {};
@@ -168,7 +199,7 @@
 
     // Frage
     var istFrage = z.phase === "frage" && frage;
-    $("frageNr").textContent = istFrage ? t("frageVon", z.nr + 1, z.gesamt) + " · " + (frage.typ === "mc" ? t("typMc") : t("typBuzzer")) : (z.titel || "");
+    $("frageNr").textContent = istFrage ? t("frageVon", z.nr + 1, z.gesamt) + " · " + (frage.typ === "mc" ? t("typMc") : frage.typ === "eingabe" ? t("typEingabe") : t("typBuzzer")) : (z.titel || "");
     if (z.phase === "lobby") $("frageText").textContent = t("lobbySpieler");
     else if (z.phase === "ende") $("frageText").textContent = t("endeSpieler");
     else $("frageText").textContent = frage ? frage.text : "";
@@ -179,6 +210,7 @@
 
     renderBuzzer(istFrage && frage.typ === "buzzer");
     renderMc(istFrage && frage.typ === "mc");
+    renderEingabe(istFrage && frage.typ === "eingabe");
     renderRueckmeldung(istFrage);
     renderRang();
   }
@@ -237,6 +269,14 @@
           else { text = t("rmMcFalsch"); art = "schlecht"; }
         } else if (ich.wahl !== null && ich.wahl !== undefined) text = t("rmAbgegeben");
         else if (mcDeadline && performance.now() > mcDeadline) text = t("rmZeitUm");
+      }
+      if (frage.typ === "eingabe") {
+        if (z.aufgeloest && z.loesung) {
+          if (!ich.eingabe) text = t("rmKeineAntwort");
+          else if (ich.eingabeRichtig) { text = t("rmRichtig", frage.punkte) + " · " + t("rmEingabeDeine", ich.eingabe); art = "gut"; }
+          else { text = t("rmMcFalsch") + " · " + t("rmEingabeDeine", ich.eingabe); art = "schlecht"; }
+        } else if (z.eingabeZu || (mcDeadline && performance.now() > mcDeadline)) text = (ich.eingabe ? t("rmEingabeDeine", ich.eingabe) + " · " : "") + t("rmEingabeZu");
+        else if (ich.eingabe) text = t("rmEingabeAbgegeben", ich.eingabe);
       }
       if (z.aufgeloest && z.loesung && z.loesung.antwort) text += (text ? " · " : "") + t("rmAntwortWar", z.loesung.antwort);
     }

@@ -7,8 +7,10 @@
   SQ.neueEinstellungen = function () {
     return { plus: 1, minus: 0, sperreFalsche: true, reiheNachFalsch: true, autoFreigabe: true, autoAufloesen: true };
   };
+  // Fragetypen: "buzzer" (wer zuerst drückt), "mc" (Multiple Choice), "eingabe" (alle tippen ihre Antwort ein)
+  SQ.normTyp = function (typ) { return typ === "mc" || typ === "eingabe" ? typ : "buzzer"; };
   SQ.neueFrage = function (typ) {
-    return { id: SQ.zufall(8), typ: typ === "mc" ? "mc" : "buzzer", text: "", antwort: "", optionen: typ === "mc" ? ["", "", "", ""] : [], richtig: 0, punkte: null, zeit: null, bild: "" };
+    return { id: SQ.zufall(8), typ: SQ.normTyp(typ), text: "", antwort: "", optionen: typ === "mc" ? ["", "", "", ""] : [], richtig: 0, punkte: null, zeit: null, bild: "" };
   };
   SQ.neuesQuiz = function (titel) {
     var jetzt = new Date().toISOString();
@@ -31,7 +33,7 @@
   function zahl(v, def) { var n = Number(v); return isFinite(n) && String(v).trim() !== "" && v !== null ? Math.round(n * 100) / 100 : def; }
   function saeubereFrage(f) {
     if (!f || typeof f !== "object") return null;
-    var n = SQ.neueFrage(f.typ === "mc" ? "mc" : "buzzer");
+    var n = SQ.neueFrage(f.typ);
     if (typeof f.id === "string" && /^[\w-]{1,20}$/.test(f.id)) n.id = f.id;
     n.text = String(f.text || "").slice(0, 2000);
     n.antwort = String(f.antwort || "").slice(0, 1000);
@@ -202,6 +204,7 @@
       var typRoh = hol("typ").toLowerCase().replace(/[\s_-]/g, "");
       var typ;
       if (/^(mc|multiplechoice|auswahl|choice|quiz)$/.test(typRoh)) typ = "mc";
+      else if (/^(eingabe|eintippen|antworteintippen|tippen|schreiben|typed|typeanswer|typetheanswer|input)$/.test(typRoh)) typ = "eingabe";
       else if (/^(buzzer|frei|free|open|offen|text)$/.test(typRoh)) typ = "buzzer";
       else if (typRoh) { fehler.push(SQ.t("csvZeile", nr) + SQ.t("csvTypUnbekannt", hol("typ"))); continue; }
       else typ = optionen.filter(Boolean).length >= 2 ? "mc" : "buzzer";
@@ -247,11 +250,13 @@
     var bsp = en ? [
       { typ: "buzzer", text: "What is the capital of Austria?", antwort: "Vienna", optionen: [], punkte: null, zeit: null, bild: "" },
       { typ: "mc", text: "What colour is a ripe lemon?", antwort: "", optionen: ["Green", "Yellow", "Blue", "Purple"], richtig: 1, punkte: null, zeit: 20, bild: "" },
-      { typ: "mc", text: "How many legs does a spider have?", antwort: "", optionen: ["6", "8", "10"], richtig: 1, punkte: 2, zeit: 15, bild: "" }
+      { typ: "mc", text: "How many legs does a spider have?", antwort: "", optionen: ["6", "8", "10"], richtig: 1, punkte: 2, zeit: 15, bild: "" },
+      { typ: "eingabe", text: "Which country is famous for Swiss chocolate?", antwort: "Switzerland", optionen: [], punkte: null, zeit: 30, bild: "" }
     ] : [
       { typ: "buzzer", text: "Wie heißt die Hauptstadt von Österreich?", antwort: "Wien", optionen: [], punkte: null, zeit: null, bild: "" },
       { typ: "mc", text: "Welche Farbe hat eine reife Zitrone?", antwort: "", optionen: ["Grün", "Gelb", "Blau", "Lila"], richtig: 1, punkte: null, zeit: 20, bild: "" },
-      { typ: "mc", text: "Wie viele Beine hat eine Spinne?", antwort: "", optionen: ["6", "8", "10"], richtig: 1, punkte: 2, zeit: 15, bild: "" }
+      { typ: "mc", text: "Wie viele Beine hat eine Spinne?", antwort: "", optionen: ["6", "8", "10"], richtig: 1, punkte: 2, zeit: 15, bild: "" },
+      { typ: "eingabe", text: "Wie heißt die Hauptstadt der Schweiz? (Antwort eintippen)", antwort: "Bern", optionen: [], punkte: null, zeit: 30, bild: "" }
     ];
     return SQ.fragenZuCsv(bsp);
   };
@@ -297,10 +302,12 @@
       ["mc", en ? "How many minutes are in a day?" : "Wie viele Minuten hat ein Tag?", "", ["1240", "1440", "1600", "2400"], 1, 20],
       ["buzzer", en ? "What is the largest ocean on Earth?" : "Wie heißt der größte Ozean der Erde?", en ? "Pacific Ocean" : "Pazifik (Pazifischer Ozean)"],
       ["mc", en ? "Which of these is NOT a primary colour (light)?" : "Welche dieser Farben ist KEINE Grundfarbe des Lichts?", "", en ? ["Red", "Green", "Yellow", "Blue"] : ["Rot", "Grün", "Gelb", "Blau"], 2, 15],
-      ["buzzer", en ? "From the seeds of which plant is chocolate made?" : "Aus den Samen welcher Pflanze wird Schokolade gemacht?", en ? "Cacao tree (cocoa beans)" : "Kakaobaum (Kakaobohnen)"]
+      ["buzzer", en ? "From the seeds of which plant is chocolate made?" : "Aus den Samen welcher Pflanze wird Schokolade gemacht?", en ? "Cacao tree (cocoa beans)" : "Kakaobaum (Kakaobohnen)"],
+      ["eingabe", en ? "Type it in: which sweet is made of sugar, gelatine and air and often toasted over a campfire?" : "Eintippen: Welche Süßigkeit aus Zucker, Gelatine und Luft röstet man gern am Lagerfeuer?", en ? "Marshmallow" : "Marshmallow", null, null, 30]
     ];
     q.fragen = f.map(function (x) {
       var n = SQ.neueFrage(x[0]); n.text = x[1]; n.antwort = x[2] || "";
+      if (x[0] === "eingabe") n.zeit = x[5];
       if (x[0] === "mc") { n.optionen = x[3]; n.richtig = x[4]; n.zeit = x[5]; n.antwort = x[3][x[4]]; }
       return n;
     });

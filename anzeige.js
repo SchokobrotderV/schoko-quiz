@@ -106,6 +106,14 @@
       });
       if (!z.aufgeloest && z.mc) opt.appendChild(h("div", { class: "anz-abgegeben", text: t("anzAbgegeben", z.mc.abgegeben) }));
     }
+    if (frage.typ === "eingabe") {
+      if (!z.aufgeloest && z.mc) opt.appendChild(h("div", { class: "anz-abgegeben", text: t("anzAbgegeben", z.mc.abgegeben) }));
+      // nach dem Bestätigen: richtige Antwort (unten in anzLoesung) und wer sie hatte
+      if (z.aufgeloest && z.loesung && z.loesung.richtigeNamen) {
+        var n = z.loesung.richtigeNamen;
+        opt.appendChild(n.length ? h("div", { class: "anz-eingabe-richtig", text: t("anzEingabeRichtig", n.join(", ")) }) : h("div", { class: "anz-eingabe-niemand", text: t("anzEingabeNiemand") }));
+      }
+    }
     $("anzUhr").hidden = !(deadline && !z.aufgeloest);
     uhr();
     var los = $("anzLoesung");
