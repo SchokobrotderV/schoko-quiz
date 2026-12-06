@@ -199,9 +199,10 @@
 
     // Frage
     var istFrage = z.phase === "frage" && frage;
-    $("frageNr").textContent = istFrage ? t("frageVon", z.nr + 1, z.gesamt) + " · " + (frage.typ === "mc" ? t("typMc") : frage.typ === "eingabe" ? t("typEingabe") : t("typBuzzer")) : (z.titel || "");
+    $("frageNr").textContent = istFrage ? (frage.kategorie ? t("boardFrageKopf", frage.kategorie, frage.punkte) : t("frageVon", z.nr + 1, z.gesamt)) + " · " + (frage.typ === "mc" ? t("typMc") : frage.typ === "eingabe" ? t("typEingabe") : t("typBuzzer")) : (z.titel || "");
     if (z.phase === "lobby") $("frageText").textContent = t("lobbySpieler");
     else if (z.phase === "ende") $("frageText").textContent = t("endeSpieler");
+    else if (z.phase === "board") $("frageText").textContent = (z.board && z.board.waehler ? t("boardWaehlt", z.board.waehler) + " – " : "") + t("boardSpieler");
     else $("frageText").textContent = frage ? frage.text : "";
     var bild = istFrage && frage.bild ? SQ.sichereBildUrl(frage.bild) : "";
     $("frageBild").hidden = !bild; if (bild && $("frageBild").getAttribute("src") !== bild) $("frageBild").src = bild;

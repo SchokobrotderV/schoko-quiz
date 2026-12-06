@@ -348,3 +348,32 @@ html.transparent .buehne { min-height: 0; }
 .eingabe-form .knopf { flex: 0 0 auto; }
 .anz-eingabe-richtig { grid-column: 1 / -1; margin-top: 10px; font-size: 1.5rem; font-weight: 800; color: #9df0b5; }
 .anz-eingabe-niemand { grid-column: 1 / -1; margin-top: 10px; font-size: 1.3rem; opacity: .85; }
+
+/* ---------- Quiz-Board ---------- */
+.board-huelle { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 2px 2px 6px; margin: 0 -2px; }
+.board { display: grid; grid-template-columns: repeat(var(--spalten), minmax(92px, 1fr)); gap: 8px; min-width: min-content; }
+.board-kopf { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 3.4em; padding: 8px 6px; border-radius: 10px;
+  background: var(--kopf-bg); color: var(--gold); font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; border-bottom: 3px solid var(--gold); }
+.board-kachel { font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; padding: 6px;
+  border-radius: 10px; border: 2px solid #8a4b24; background: linear-gradient(160deg, #7a4423 0%, #4a2a16 70%, #3b2214 100%); color: var(--gold);
+  box-shadow: inset 0 -4px 0 rgba(0,0,0,.28), inset 0 2px 0 rgba(255,255,255,.08); }
+button.board-kachel { cursor: pointer; transition: transform .1s ease, border-color .1s ease; }
+button.board-kachel:hover, button.board-kachel:focus-visible { border-color: var(--gold); transform: translateY(-2px); }
+.board-wert { font-size: 1.6rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.board-kachel.gespielt { background: var(--flaeche2); color: var(--leise); border-color: var(--rand); box-shadow: none; }
+.board-kachel.gespielt .board-wert { font-size: 1.15rem; text-decoration: line-through; opacity: .65; text-shadow: none; }
+.board-namen { font-size: .78rem; font-weight: 700; text-align: center; overflow-wrap: anywhere; line-height: 1.2; color: var(--gut); }
+.board-hinweis { font-weight: 800; color: var(--akzent); margin: 0 0 8px; }
+.board-einstellungen { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--rand); }
+.kategorie-eingabe { width: 14em; max-width: 100%; }
+/* Board auf der Anzeige (1920 × 1080) */
+.anz-board .board { grid-template-columns: repeat(var(--spalten), minmax(0, 1fr)); gap: 14px; min-width: 0; }
+.anz-board .board-huelle { overflow: visible; }
+.anz-board .board-kopf { font-size: 1.5rem; min-height: 3.2em; background: rgba(0,0,0,.35); }
+.anz-board .board-kachel { min-height: clamp(70px, 11vh, 130px); border-width: 3px; }
+.anz-board .board-wert { font-size: clamp(2rem, 4.2vh, 3.4rem); }
+.anz-board .board-kachel.gespielt { background: rgba(255,255,255,.07); color: rgba(248,236,217,.55); border-color: rgba(255,255,255,.14); }
+.anz-board .board-kachel.gespielt .board-wert { font-size: clamp(1.4rem, 2.6vh, 2rem); }
+.anz-board .board-namen { font-size: 1.15rem; color: #9df0b5; }
+.anz-board-hinweis { font-size: 1.8rem; font-weight: 900; color: var(--gold); margin-bottom: 12px; animation: rein .25s ease-out; }
+.abzeichen:empty { display: none; }

@@ -16,6 +16,12 @@ Alles läuft im Browser. Es gibt keinen eigenen Server: Die Mitspieler verbinden
 | --- | --- | --- |
 | ![Host](screenshot-eingabe-host.png) | ![Spieler](screenshot-eingabe-spieler.png) | ![Anzeige](screenshot-eingabe-anzeige.png) |
 
+Quiz-Board: Host-Ansicht und Anzeige (1920 × 1080)
+
+| Host | Anzeige |
+| --- | --- |
+| ![Board Host](screenshot-board-host.png) | ![Board Anzeige](screenshot-board-anzeige.png) |
+
 ## Die drei Seiten
 
 | Datei | Für wen | Was |
@@ -52,9 +58,15 @@ keine Handys – die Seite zeigt dazu einen Hinweis. Richtig rund wird es, sobal
   Punkte pro Frage, Bild per Link oder Upload (wird automatisch auf höchstens ca. 340 KB verkleinert).
 - **CSV aus Excel**: Vorlage herunterladen, ausfüllen, speichern. Semikolon oder Tab als Trennzeichen,
   UTF-8 oder normales Excel-CSV (Umlaute gehen in beiden Fällen). Spalten:
-  `Typ; Frage; Antwort; A; B; C; D; Richtig; Punkte; Zeit; Bild` (Typ = `buzzer`, `mc` oder `eingabe` für „Antwort eintippen“, Richtig = A–D).
+  `Typ; Frage; Antwort; A; B; C; D; Richtig; Punkte; Zeit; Bild; Kategorie` (Typ = `buzzer`, `mc` oder `eingabe` für „Antwort eintippen“, Richtig = A–D).
   Zeilen mit Fehlern werden übersprungen und mit Zeilennummer angezeigt.
 - **JSON-Sicherung**: alle Quizze inkl. hochgeladener Bilder als Datei sichern und wieder einlesen.
+- **Quiz-Board** (Einstellung pro Quiz): Jede Frage bekommt eine Kategorie und einen Punktwert. Statt der Reihe nach
+  zeigen Host und Anzeige ein Board – Kategorien als Spalten, Punktwerte aufsteigend. Der Host klickt eine Kachel,
+  die Frage läuft wie gewohnt (alle Fragetypen), eine richtige Antwort bringt den Punktwert der Kachel.
+  Optional: „Abzug bei falscher Buzzer-Antwort = Punktwert der Kachel“ und der Hinweis „Wer richtig antwortet, wählt
+  die nächste Kachel“. Gespielte Kacheln werden grau mit den Namen der Gewinner, per Klick lassen sie sich wieder
+  öffnen; sind alle gespielt, kommt der Endstand. In der CSV gibt es dafür die Spalte `Kategorie` (Punktwert = `Punkte`).
 
 Quizze werden im Browser des Hosts gespeichert (IndexedDB, notfalls localStorage). Sie sind weg, wenn man die
 Browserdaten löscht – deshalb ab und zu „Alle sichern“.
@@ -92,7 +104,7 @@ Browserdaten löscht – deshalb ab und zu „Alle sichern“.
 ## Tests
 
 `werkzeuge\test\test-ablauf.ps1` startet Headless-Chrome mit Host, 3 Spielern und Anzeige (echte Verbindungen über
-den Vermittler) und prüft Beitreten, Buzzer-Reihenfolge, Richtig/Falsch/Sperre, die Reihe nach „Falsch“ (an und aus), Multiple Choice, Bildfrage,
+den Vermittler) und prüft Beitreten, Buzzer-Reihenfolge, Richtig/Falsch/Sperre, die Reihe nach „Falsch“ (an und aus), Multiple Choice, Antwort eintippen, Quiz-Board, Bildfrage,
 Neuladen von Spieler und Host, Rauswerfen, Raum schließen, falschen Code sowie CSV/JSON-Import.
 Vorher den Server starten: `powershell -File werkzeuge\server.ps1 -Port 8765`, dann
 `powershell -ExecutionPolicy Bypass -File werkzeuge\test\test-ablauf.ps1 [-Bilder]` (`-Bilder` erzeugt die Screenshots).

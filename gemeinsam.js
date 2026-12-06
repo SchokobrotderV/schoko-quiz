@@ -87,6 +87,28 @@
     try { s = s.normalize("NFC"); } catch (e) { }
     return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/\s+/g, ""); // auch „Mäuse speck“ = „Mäusespeck“
   };
+  // Quiz-Board zeichnen (Host: mit Klick auf Kacheln, Anzeige/Spieler: nur ansehen)
+  // board = { kategorien: [{ name, kacheln: [{ nr, wert, gespielt, namen }] }] }
+  SQ.boardGitter = function (board, klick) {
+    var h = SQ.h, t = SQ.t, kats = board.kategorien || [], zeilen = 0;
+    kats.forEach(function (k) { zeilen = Math.max(zeilen, k.kacheln.length); });
+    var gitter = h("div", { class: "board", style: "--spalten:" + Math.max(1, kats.length) });
+    kats.forEach(function (k) { gitter.appendChild(h("div", { class: "board-kopf", text: k.name || t("boardOhneKategorie") })); });
+    for (var r = 0; r < zeilen; r++) {
+      kats.forEach(function (k) {
+        var c = k.kacheln[r];
+        if (!c) { gitter.appendChild(h("div", { class: "board-leer" })); return; }
+        var name = k.name || t("boardOhneKategorie");
+        var label = t("boardKachel", name, c.wert) + (c.gespielt ? " – " + t("boardGespieltVon", c.namen.length ? c.namen.join(", ") : "–") : "");
+        var props = { class: "board-kachel" + (c.gespielt ? " gespielt" : ""), "data-nr": String(c.nr), "aria-label": label, title: label };
+        var inhalt = [h("span", { class: "board-wert", text: String(c.wert) }),
+          c.gespielt ? h("span", { class: "board-namen", text: c.namen.length ? c.namen.join(", ") : "–" }) : null];
+        if (klick) { props.type = "button"; props.onclick = function () { klick(c, name); }; gitter.appendChild(h.apply(null, ["button", props].concat(inhalt))); }
+        else gitter.appendChild(h.apply(null, ["div", props].concat(inhalt)));
+      });
+    }
+    return h("div", { class: "board-huelle" }, gitter);
+  };
   SQ.antwortPasst = function (eingabe, loesung) { var a = SQ.normAntwort(eingabe); return !!a && a === SQ.normAntwort(loesung); };
   SQ.normName = function (s) { return String(s || "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 20); };
 

@@ -5,12 +5,12 @@
 
   // ---------- Datenmodell ----------
   SQ.neueEinstellungen = function () {
-    return { plus: 1, minus: 0, sperreFalsche: true, reiheNachFalsch: true, autoFreigabe: true, autoAufloesen: true };
+    return { plus: 1, minus: 0, sperreFalsche: true, reiheNachFalsch: true, autoFreigabe: true, autoAufloesen: true, board: false, boardAbzug: false, boardWaehler: false };
   };
   // Fragetypen: "buzzer" (wer zuerst drückt), "mc" (Multiple Choice), "eingabe" (alle tippen ihre Antwort ein)
   SQ.normTyp = function (typ) { return typ === "mc" || typ === "eingabe" ? typ : "buzzer"; };
   SQ.neueFrage = function (typ) {
-    return { id: SQ.zufall(8), typ: SQ.normTyp(typ), text: "", antwort: "", optionen: typ === "mc" ? ["", "", "", ""] : [], richtig: 0, punkte: null, zeit: null, bild: "" };
+    return { id: SQ.zufall(8), typ: SQ.normTyp(typ), text: "", antwort: "", optionen: typ === "mc" ? ["", "", "", ""] : [], richtig: 0, punkte: null, zeit: null, bild: "", kategorie: "" };
   };
   SQ.neuesQuiz = function (titel) {
     var jetzt = new Date().toISOString();
@@ -25,7 +25,8 @@
     var e = q.einstellungen || {};
     neu.einstellungen = {
       plus: zahl(e.plus, 1), minus: zahl(e.minus, 0),
-      sperreFalsche: e.sperreFalsche !== false, reiheNachFalsch: e.reiheNachFalsch !== false, autoFreigabe: e.autoFreigabe !== false, autoAufloesen: e.autoAufloesen !== false
+      sperreFalsche: e.sperreFalsche !== false, reiheNachFalsch: e.reiheNachFalsch !== false, autoFreigabe: e.autoFreigabe !== false, autoAufloesen: e.autoAufloesen !== false,
+      board: e.board === true, boardAbzug: e.boardAbzug === true, boardWaehler: e.boardWaehler === true
     };
     neu.fragen = (Array.isArray(q.fragen) ? q.fragen : []).map(saeubereFrage).filter(Boolean);
     return neu;
@@ -45,6 +46,7 @@
     n.punkte = f.punkte === null || f.punkte === undefined || f.punkte === "" ? null : zahl(f.punkte, null);
     n.zeit = f.zeit === null || f.zeit === undefined || f.zeit === "" ? null : Math.max(0, Math.min(600, parseInt(f.zeit, 10) || 0)) || null;
     n.bild = SQ.sichereBildUrl(f.bild);
+    n.kategorie = String(f.kategorie || f.category || "").replace(/\s+/g, " ").trim().slice(0, 60);
     return n;
   }
 
@@ -176,9 +178,10 @@
     richtig: ["richtig", "correct", "richtige", "korrekt"],
     punkte: ["punkte", "points", "pkt"],
     zeit: ["zeit", "time", "sekunden", "seconds", "zeitlimit"],
-    bild: ["bild", "image", "bild-url", "bild url", "image url", "bildurl"]
+    bild: ["bild", "image", "bild-url", "bild url", "image url", "bildurl"],
+    kategorie: ["kategorie", "category", "kat"]
   };
-  var STANDARD_REIHENFOLGE = ["typ", "text", "antwort", "a", "b", "c", "d", "richtig", "punkte", "zeit", "bild"];
+  var STANDARD_REIHENFOLGE = ["typ", "text", "antwort", "a", "b", "c", "d", "richtig", "punkte", "zeit", "bild", "kategorie"];
 
   // Liefert { fragen: [...], fehler: ["Zeile 4: …"] }
   SQ.csvZuFragen = function (text) {
@@ -228,6 +231,7 @@
       if (zt) { var zn = parseInt(zt, 10); if (zn > 0) f.zeit = Math.min(600, zn); }
       var bild = hol("bild");
       if (bild) { f.bild = SQ.sichereBildUrl(bild); if (!f.bild) fehler.push(SQ.t("csvZeile", nr) + SQ.t("csvBildUngueltig")); }
+      f.kategorie = hol("kategorie").slice(0, 60);
       fragen.push(f);
     }
     return { fragen: fragen, fehler: fehler };
@@ -236,27 +240,27 @@
   function csvFeld(s) { s = String(s === null || s === undefined ? "" : s); return /[;"\r\n\t]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   SQ.fragenZuCsv = function (fragen) {
     var en = SQ.sprache === "en";
-    var kopf = en ? ["Type", "Question", "Answer", "A", "B", "C", "D", "Correct", "Points", "Time", "Image"]
-                  : ["Typ", "Frage", "Antwort", "A", "B", "C", "D", "Richtig", "Punkte", "Zeit", "Bild"];
+    var kopf = en ? ["Type", "Question", "Answer", "A", "B", "C", "D", "Correct", "Points", "Time", "Image", "Category"]
+                  : ["Typ", "Frage", "Antwort", "A", "B", "C", "D", "Richtig", "Punkte", "Zeit", "Bild", "Kategorie"];
     var zeilen = [kopf.join(";")];
     fragen.forEach(function (f) {
       var o = f.optionen || [];
-      zeilen.push([f.typ, f.text, f.antwort, o[0], o[1], o[2], o[3], f.typ === "mc" ? "ABCDEF"[f.richtig] : "", f.punkte === null ? "" : f.punkte, f.zeit || "", /^data:/.test(f.bild || "") ? "" : (f.bild || "")].map(csvFeld).join(";"));
+      zeilen.push([f.typ, f.text, f.antwort, o[0], o[1], o[2], o[3], f.typ === "mc" ? "ABCDEF"[f.richtig] : "", f.punkte === null ? "" : f.punkte, f.zeit || "", /^data:/.test(f.bild || "") ? "" : (f.bild || ""), f.kategorie || ""].map(csvFeld).join(";"));
     });
     return "﻿" + zeilen.join("\r\n") + "\r\n";
   };
   SQ.csvVorlage = function () {
     var en = SQ.sprache === "en";
     var bsp = en ? [
-      { typ: "buzzer", text: "What is the capital of Austria?", antwort: "Vienna", optionen: [], punkte: null, zeit: null, bild: "" },
-      { typ: "mc", text: "What colour is a ripe lemon?", antwort: "", optionen: ["Green", "Yellow", "Blue", "Purple"], richtig: 1, punkte: null, zeit: 20, bild: "" },
-      { typ: "mc", text: "How many legs does a spider have?", antwort: "", optionen: ["6", "8", "10"], richtig: 1, punkte: 2, zeit: 15, bild: "" },
-      { typ: "eingabe", text: "Which country is famous for Swiss chocolate?", antwort: "Switzerland", optionen: [], punkte: null, zeit: 30, bild: "" }
+      { typ: "buzzer", text: "What is the capital of Austria?", antwort: "Vienna", optionen: [], punkte: null, zeit: null, bild: "", kategorie: "Geography" },
+      { typ: "mc", text: "What colour is a ripe lemon?", antwort: "", optionen: ["Green", "Yellow", "Blue", "Purple"], richtig: 1, punkte: null, zeit: 20, bild: "", kategorie: "Nature" },
+      { typ: "mc", text: "How many legs does a spider have?", antwort: "", optionen: ["6", "8", "10"], richtig: 1, punkte: 2, zeit: 15, bild: "", kategorie: "Nature" },
+      { typ: "eingabe", text: "Which country is famous for Swiss chocolate?", antwort: "Switzerland", optionen: [], punkte: null, zeit: 30, bild: "", kategorie: "Geography" }
     ] : [
-      { typ: "buzzer", text: "Wie heißt die Hauptstadt von Österreich?", antwort: "Wien", optionen: [], punkte: null, zeit: null, bild: "" },
-      { typ: "mc", text: "Welche Farbe hat eine reife Zitrone?", antwort: "", optionen: ["Grün", "Gelb", "Blau", "Lila"], richtig: 1, punkte: null, zeit: 20, bild: "" },
-      { typ: "mc", text: "Wie viele Beine hat eine Spinne?", antwort: "", optionen: ["6", "8", "10"], richtig: 1, punkte: 2, zeit: 15, bild: "" },
-      { typ: "eingabe", text: "Wie heißt die Hauptstadt der Schweiz? (Antwort eintippen)", antwort: "Bern", optionen: [], punkte: null, zeit: 30, bild: "" }
+      { typ: "buzzer", text: "Wie heißt die Hauptstadt von Österreich?", antwort: "Wien", optionen: [], punkte: null, zeit: null, bild: "", kategorie: "Erdkunde" },
+      { typ: "mc", text: "Welche Farbe hat eine reife Zitrone?", antwort: "", optionen: ["Grün", "Gelb", "Blau", "Lila"], richtig: 1, punkte: null, zeit: 20, bild: "", kategorie: "Natur" },
+      { typ: "mc", text: "Wie viele Beine hat eine Spinne?", antwort: "", optionen: ["6", "8", "10"], richtig: 1, punkte: 2, zeit: 15, bild: "", kategorie: "Natur" },
+      { typ: "eingabe", text: "Wie heißt die Hauptstadt der Schweiz? (Antwort eintippen)", antwort: "Bern", optionen: [], punkte: null, zeit: 30, bild: "", kategorie: "Erdkunde" }
     ];
     return SQ.fragenZuCsv(bsp);
   };

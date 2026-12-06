@@ -165,8 +165,18 @@
         haken(t("einstReihe"), e.reiheNachFalsch, function (v) { e.reiheNachFalsch = v; }),
         haken(t("einstFreigabe"), e.autoFreigabe, function (v) { e.autoFreigabe = v; }),
         haken(t("einstAuto"), e.autoAufloesen, function (v) { e.autoAufloesen = v; })
-      )
+      ),
+      h("div", { class: "einstellungen board-einstellungen" },
+        haken(t("einstBoard"), e.board, function (v) { e.board = v; zeichneEditor(); }),
+        e.board ? haken(t("einstBoardAbzug"), e.boardAbzug, function (v) { e.boardAbzug = v; }) : null,
+        e.board ? haken(t("einstBoardWaehler"), e.boardWaehler, function (v) { e.boardWaehler = v; }) : null
+      ),
+      e.board ? h("p", { class: "hinweis klein", text: t("boardEditorHinweis") }) : null
     ));
+    // Vorschläge für das Kategorie-Feld
+    var kats = {};
+    q.fragen.forEach(function (f) { if (f.kategorie) kats[f.kategorie] = true; });
+    box.appendChild(h.apply(null, ["datalist", { id: "edKategorien" }].concat(Object.keys(kats).map(function (k) { return h("option", { value: k }); }))));
 
     var liste = h("div", { class: "fragen-liste" });
     q.fragen.forEach(function (f, i) { liste.appendChild(frageKarte(f, i)); });
@@ -228,7 +238,9 @@
         f.optionen.length < 6 ? h("button", { class: "link-knopf", type: "button", text: t("optionDazu"), onclick: function () { f.optionen.push(""); neu(); } }) : null));
     }
     var zeile = h("div", { class: "einstellungen" },
-      h("label", { class: "zeile-label" }, h("span", { text: t("punkteFrage") }),
+      q.einstellungen.board ? h("label", { class: "zeile-label" }, h("span", { text: t("kategorie") }),
+        h("input", { class: "eingabe kategorie-eingabe", type: "text", maxlength: "60", list: "edKategorien", value: f.kategorie || "", oninput: function () { f.kategorie = this.value; speichereSpaeter(); } })) : null,
+      h("label", { class: "zeile-label" }, h("span", { text: q.einstellungen.board ? t("punkteKachel") : t("punkteFrage") }),
         h("input", { class: "zahl-eingabe", type: "number", step: "1", value: f.punkte === null ? "" : f.punkte, placeholder: String(q.einstellungen.plus), oninput: function () { f.punkte = this.value === "" ? null : Number(this.value); speichereSpaeter(); } })),
       f.typ !== "buzzer" ? h("label", { class: "zeile-label" }, h("span", { text: t("zeitFrage") }),
         h("input", { class: "zahl-eingabe", type: "number", min: "0", max: "600", step: "1", value: f.zeit || "", placeholder: "–", oninput: function () { var z = parseInt(this.value, 10); f.zeit = z > 0 ? Math.min(600, z) : null; speichereSpaeter(); } })) : null

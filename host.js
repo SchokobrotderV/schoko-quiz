@@ -18,7 +18,8 @@
       phase: "lobby", index: -1, spieler: {}, gebannt: {}, gesperrtRaum: false,
       buzzerFrei: false, runde: 0, buzzes: [], gesperrt: {}, urteil: null,
       mcWahl: {}, mcEnde: null, aufgeloest: false,
-      eingaben: {}, eingabeMark: {}, eingabeZu: false, eingabeRichtig: null   // „Antwort eintippen“
+      eingaben: {}, eingabeMark: {}, eingabeZu: false, eingabeRichtig: null,  // „Antwort eintippen“
+      gespielt: {}, waehler: null                                              // Quiz-Board: gespielte Kacheln { nr: { namen } }
     };
   }
   function starte(quizId) {
@@ -39,7 +40,7 @@
       q = SQ.saeubereQuiz(q);
       if (!q || !q.fragen.length) { SQ.ss.del(SS_KEY); return; }
       R = neuerRaum(q);
-      ["code", "einst", "phase", "index", "spieler", "gebannt", "gesperrtRaum", "buzzerFrei", "runde", "buzzes", "gesperrt", "urteil", "mcWahl", "mcEnde", "aufgeloest", "eingaben", "eingabeMark", "eingabeZu", "eingabeRichtig"].forEach(function (k) { if (g[k] !== undefined) R[k] = g[k]; });
+      ["code", "einst", "phase", "index", "spieler", "gebannt", "gesperrtRaum", "buzzerFrei", "runde", "buzzes", "gesperrt", "urteil", "mcWahl", "mcEnde", "aufgeloest", "eingaben", "eingabeMark", "eingabeZu", "eingabeRichtig", "gespielt", "waehler"].forEach(function (k) { if (g[k] !== undefined) R[k] = g[k]; });
       if (R.index >= q.fragen.length) { R.index = q.fragen.length - 1; }
       Object.keys(R.spieler).forEach(function (id) { R.spieler[id].online = false; R.spieler[id].conn = null; R.spieler[id].ping = null; });
       R.buzzes = []; // Zeitstempel aus dem alten Tab sind nicht vergleichbar
@@ -203,7 +204,7 @@
   }
 
   // ---------- Spielablauf ----------
-  function frage() { return R && R.index >= 0 ? R.quiz.fragen[R.index] : null; }
+  function frage() { return R && R.phase === "frage" && R.index >= 0 ? R.quiz.fragen[R.index] : null; }
   function punkteFuer(f) { return f && f.punkte !== null && f.punkte !== undefined ? Number(f.punkte) : Number(R.einst.plus) || 0; }
 
   function buzz(sp, d) {
@@ -231,7 +232,7 @@
     var f = frage();
     if (!f || f.typ !== "buzzer" || !R.buzzes.length || R.aufgeloest || (R.urteil && R.urteil.richtig)) return;
     var sp = R.spieler[R.buzzes[0].id]; if (!sp) return;
-    var minus = Math.abs(Number(R.einst.minus) || 0);
+    var minus = boardAn() && R.einst.boardAbzug ? Math.abs(punkteFuer(f)) : Math.abs(Number(R.einst.minus) || 0);
     sp.punkte = runde2(sp.punkte - minus);
     R.urteil = { id: sp.id, name: sp.name, richtig: false, punkte: -minus };
     if (R.einst.sperreFalsche) R.gesperrt[sp.id] = true;
@@ -339,6 +340,63 @@
     R.phase = "ende"; R.buzzerFrei = false; R.mcEnde = null; clearTimeout(mcTimer);
     aendere();
   }
+
+  // ---------- Quiz-Board ----------
+  function boardAn() { return !!(R && R.einst.board); }
+  function boardDaten() {
+    var kats = [], map = {};
+    R.quiz.fragen.forEach(function (f, i) {
+      var name = String(f.kategorie || "").trim(), key = "k:" + name.toLowerCase();
+      if (!map[key]) { map[key] = { name: name, kacheln: [] }; kats.push(map[key]); }
+      var g = R.gespielt[i];
+      map[key].kacheln.push({ nr: i, wert: punkteFuer(f), gespielt: !!g, namen: g ? g.namen : [] });
+    });
+    kats.forEach(function (k) { k.kacheln.sort(function (a, b) { return a.wert - b.wert || a.nr - b.nr; }); });
+    return { kategorien: kats, waehler: R.einst.boardWaehler ? R.waehler : null };
+  }
+  function gewinnerNamen() {
+    var f = frage(); if (!f) return [];
+    var ids = [];
+    if (f.typ === "buzzer") ids = R.urteil && R.urteil.richtig ? [R.urteil.id] : [];
+    else if (f.typ === "mc") ids = R.aufgeloest ? Object.keys(R.mcWahl).filter(function (id) { return R.mcWahl[id] === f.richtig; }) : [];
+    else ids = R.eingabeRichtig || [];
+    return ids.map(function (id) { return R.spieler[id] ? R.spieler[id].name : null; }).filter(Boolean);
+  }
+  // Zurück zum Board; markieren = Kachel gilt als gespielt (sonst „abgebrochen“, Kachel bleibt offen)
+  function zumBoard(markieren) {
+    if (!R) return;
+    if (R.phase === "frage" && markieren) {
+      var namen = gewinnerNamen();
+      R.gespielt[R.index] = { namen: namen };
+      if (namen.length === 1) R.waehler = namen[0];
+    }
+    R.phase = "board"; R.buzzes = []; R.buzzerFrei = false; R.mcEnde = null; clearTimeout(mcTimer); R.runde++;
+    if (R.quiz.fragen.every(function (f, i) { return R.gespielt[i]; })) { beenden(); return; }
+    aendere();
+  }
+  function kachelKlick(c, kategorie) {
+    if (!R || R.phase !== "board") return;
+    if (R.gespielt[c.nr]) {
+      if (!confirm(t("boardWiederOeffnen", kategorie, c.wert))) return;
+      delete R.gespielt[c.nr];
+      aendere();
+      return;
+    }
+    geheZu(c.nr);
+  }
+  function weiterKnopf() {
+    if (!R || R.phase === "ende") return;
+    if (!boardAn()) { geheZu(R.phase === "lobby" ? 0 : R.index + 1); return; }
+    if (R.phase === "lobby") zumBoard(false);
+    else if (R.phase === "frage") zumBoard(true);
+    else if (R.phase === "board") beenden();
+  }
+  function zurueckKnopf() {
+    if (!R) return;
+    if (!boardAn()) { geheZu(R.phase === "ende" ? R.index : R.index - 1); return; }
+    if (R.phase === "frage") zumBoard(false);
+    else if (R.phase === "ende") { R.phase = "board"; aendere(); }
+  }
   function kick(id) {
     var sp = R.spieler[id]; if (!sp) return;
     if (!confirm(t("kickFrage", sp.name))) return;
@@ -364,7 +422,8 @@
   function joinUrl() { return SQ.seitenUrl("spielen.html", { raum: R.code }); }
   function oeffentlicheFrage(f) {
     if (!f) return null;
-    return { nr: R.index, typ: f.typ, text: f.text, bild: SQ.sichereBildUrl(f.bild), optionen: f.typ === "mc" ? f.optionen.slice() : [], punkte: punkteFuer(f), zeit: f.zeit || null };
+    return { nr: R.index, typ: f.typ, text: f.text, bild: SQ.sichereBildUrl(f.bild), optionen: f.typ === "mc" ? f.optionen.slice() : [], punkte: punkteFuer(f), zeit: f.zeit || null,
+      kategorie: boardAn() ? (f.kategorie || t("boardOhneKategorie")) : null };
   }
   function zustandFuer(conn) {
     var f = frage(), erster = R.buzzes[0];
@@ -382,6 +441,7 @@
     }
     if (f && f.typ === "mc") z.mc = { abgegeben: Object.keys(R.mcWahl).length, restMs: R.mcEnde ? Math.max(0, R.mcEnde - Date.now()) : null };
     if (f && f.typ === "eingabe") { z.mc = { abgegeben: Object.keys(R.eingaben).length, restMs: R.mcEnde ? Math.max(0, R.mcEnde - Date.now()) : null }; z.eingabeZu = !!R.eingabeZu; }
+    if (boardAn()) z.board = boardDaten();
     var fk = R.phase + ":" + R.index;
     if (conn._frageKey !== fk) { z.frage = R.phase === "frage" ? oeffentlicheFrage(f) : null; conn._frageKey = fk; }
     if (conn._rolle === "spieler" && conn._sid && R.spieler[conn._sid]) {
@@ -472,7 +532,15 @@
       box.appendChild(podium(rangliste()));
       return;
     }
-    SQ.$("frageTitel").textContent = t("frageVon", R.index + 1, R.quiz.fragen.length);
+    if (R.phase === "board") {
+      SQ.$("frageTitel").textContent = t("boardTitel");
+      var b = boardDaten();
+      box.appendChild(h("p", { class: "klein", text: t("boardHostText") }));
+      if (b.waehler) box.appendChild(h("p", { class: "board-hinweis", text: "👉 " + t("boardWaehlt", b.waehler) }));
+      box.appendChild(SQ.boardGitter(b, kachelKlick));
+      return;
+    }
+    SQ.$("frageTitel").textContent = boardAn() ? t("boardFrageKopf", f.kategorie || t("boardOhneKategorie"), punkteFuer(f)) : t("frageVon", R.index + 1, R.quiz.fragen.length);
     typ.textContent = (f.typ === "mc" ? t("typMc") : f.typ === "eingabe" ? t("typEingabe") : t("typBuzzer")) + " · " + t("punkteKurz", punkteFuer(f));
     typ.classList.add(f.typ === "mc" ? "mc" : f.typ === "eingabe" ? "typ-eingabe" : "typ-buzzer");
     box.appendChild(h("p", { class: "frage-text", text: f.text || "–" }));
@@ -609,11 +677,12 @@
 
   function renderSteuerung() {
     var f = frage();
-    SQ.$("btnZurueck").disabled = R.phase === "lobby" || (R.phase === "frage" && R.index <= 0);
+    SQ.$("btnZurueck").disabled = boardAn() ? !(R.phase === "frage" || R.phase === "ende") : R.phase === "lobby" || (R.phase === "frage" && R.index <= 0);
     SQ.$("btnAufloesen").disabled = !(R.phase === "frage" && f && !R.aufgeloest);
     var w = SQ.$("btnWeiter");
     w.disabled = R.phase === "ende";
-    w.textContent = R.phase === "lobby" ? t("btnStart") : (R.index >= R.quiz.fragen.length - 1 ? t("btnZumEnde") : t("btnWeiter"));
+    if (boardAn()) w.textContent = R.phase === "lobby" ? t("btnStart") : R.phase === "frage" ? t("btnZumBoard") : t("btnZumEndstand");
+    else w.textContent = R.phase === "lobby" ? t("btnStart") : (R.index >= R.quiz.fragen.length - 1 ? t("btnZumEnde") : t("btnWeiter"));
     SQ.$("btnEnde").disabled = R.phase === "ende";
   }
 
@@ -640,8 +709,8 @@
   }
 
   // ---------- Knöpfe & Tasten ----------
-  SQ.$("btnWeiter").addEventListener("click", function () { if (R) geheZu(R.phase === "lobby" ? 0 : R.index + 1); });
-  SQ.$("btnZurueck").addEventListener("click", function () { if (R) geheZu(R.phase === "ende" ? R.index : R.index - 1); });
+  SQ.$("btnWeiter").addEventListener("click", weiterKnopf);
+  SQ.$("btnZurueck").addEventListener("click", zurueckKnopf);
   SQ.$("btnAufloesen").addEventListener("click", aufloesen);
   SQ.$("btnEnde").addEventListener("click", function () { if (R && confirm(t("endeFrage"))) beenden(); });
   SQ.$("raumSchliessen").addEventListener("click", function () { if (R && confirm(t("schliessenFrage"))) schliesse(false); });
@@ -662,7 +731,7 @@
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
     var k = e.key.toLowerCase();
     if (k === "r") richtig(); else if (k === "f") falsch(); else if (k === "a") aufloesen(); else if (k === "b") buzzerZuruecksetzen();
-    else if (k === "n") { if (R.phase !== "ende") geheZu(R.phase === "lobby" ? 0 : R.index + 1); }
+    else if (k === "n") weiterKnopf();
     else return;
     e.preventDefault();
   });
@@ -672,7 +741,7 @@
   document.addEventListener("visibilitychange", function () { if (R && !document.hidden) render(); });
 
   // Testzugriff (nur lesend gedacht, für die lokalen Tests)
-  SQ.host._test = { raum: function () { return R; }, richtig: richtig, falsch: falsch, weiter: function () { geheZu(R.phase === "lobby" ? 0 : R.index + 1); }, aufloesen: aufloesen, reset: buzzerZuruecksetzen,
+  SQ.host._test = { raum: function () { return R; }, richtig: richtig, falsch: falsch, weiter: weiterKnopf, zurueck: zurueckKnopf, aufloesen: aufloesen, reset: buzzerZuruecksetzen,
     eingabeSchliessen: eingabeSchliessen, eingabeMarkieren: eingabeMarkieren };
 
   // Nach Neuladen: laufenden Raum automatisch fortsetzen

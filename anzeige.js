@@ -60,9 +60,12 @@
   function render() {
     var leer = !z;
     $("anzTitel").textContent = z ? z.titel : "";
-    $("anzNr").textContent = z && z.phase === "frage" ? t("frageVon", z.nr + 1, z.gesamt) : "";
+    $("anzNr").textContent = z && z.phase === "frage" && frage ? (frage.kategorie ? t("boardFrageKopf", frage.kategorie, frage.punkte) : t("frageVon", z.nr + 1, z.gesamt))
+      : z && z.phase === "board" ? t("boardTitel") : "";
     $("anzMitmachen").textContent = t("anzMitmachen", code);
     $("anzLobby").hidden = leer || z.phase !== "lobby";
+    $("anzBoard").hidden = leer || z.phase !== "board" || !z.board;
+    if (!leer && z.phase === "board" && z.board) renderBoard(); else boardKey = "";
     $("anzFrage").hidden = leer || z.phase !== "frage" || !frage;
     $("anzEnde").hidden = leer || z.phase !== "ende";
     $("anzPunkte").hidden = leer || !zeigePunkte;
@@ -72,6 +75,16 @@
     if (z.phase === "frage" && frage) renderFrage();
     if (z.phase === "ende") renderEnde();
     renderRang();
+  }
+
+  var boardKey = "";
+  function renderBoard() {
+    var key = JSON.stringify([z.board, SQ.sprache]);
+    if (key === boardKey) return; // nur neu aufbauen, wenn sich etwas geändert hat
+    boardKey = key;
+    var box = SQ.leere($("anzBoard"));
+    if (z.board.waehler) box.appendChild(h("div", { class: "anz-board-hinweis", text: "👉 " + t("boardWaehlt", z.board.waehler) }));
+    box.appendChild(SQ.boardGitter(z.board, null));
   }
 
   function renderLobby() {

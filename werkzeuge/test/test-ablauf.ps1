@@ -246,7 +246,7 @@ try {
   Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null
   Wait-Js $host1 "$(Zeile-Host 'Çem Ünal').querySelector('.eingabe-text').textContent === 'Lakritz'" 10 | Out-Null
   $vor = Js $host1 "(() => { const f = n => [...document.querySelectorAll('.eingabe-zeile')].find(z => z.querySelector('.eingabe-name').textContent === n); return ['Anna', 'Bernd', 'Çem Ünal'].map(n => { const z = f(n); return n + ':' + (z.querySelector('.eingabe-passt') ? 'passt' : '-') + ':' + (z.querySelector('.eingabe-ja').getAttribute('aria-pressed') === 'true' ? 'R' : 'F'); }).join(','); })()"
-  Check 'Eintippen: Host-Hinweis „passt“ und Vorauswahl (Anna richtig, Bernd/Cem falsch)' ($vor -eq 'Anna:passt:R,Bernd:-:F,Çem Ünal:-:F') ($vor + ' / ' + (Js $host1 "JSON.stringify(SQ.host.raum().eingaben) + ' ' + JSON.stringify(SQ.host.raum().eingabeMark) + ' ' + document.querySelector('.eingabe-liste').innerText.replace(/\n+/g, ' / ') + ' | Fehler: ' + __fehler.join(' | ') + ' | aktiv: ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 120))"))
+  Check 'Eintippen: Host-Hinweis „passt“ und Vorauswahl (Anna richtig, Bernd/Cem falsch)' ($vor -eq 'Anna:passt:R,Bernd:-:F,Çem Ünal:-:F') $vor
   Start-Sleep -Milliseconds 300
   if ($Bilder) { Save-Shot $host1 (Join-Path $projekt 'screenshot-eingabe-host.png'); Save-Shot $sp[0] (Join-Path $projekt 'screenshot-eingabe-spieler.png') }
   # Host markiert Bernd von Hand als richtig
@@ -313,7 +313,126 @@ try {
   Js $falsch "(() => { document.getElementById('nameEingabe').value = 'Test'; document.getElementById('beitretenForm').requestSubmit(); return 1; })()" | Out-Null
   Check 'Falscher Code: „Raum nicht gefunden“' (Wait-Js $falsch "document.getElementById('beitretenFehler').textContent.includes('nicht gefunden')" 25) (Js $falsch "document.getElementById('beitretenFehler').textContent + ' | ' + document.getElementById('banner').textContent")
 
-  foreach ($t in @($host1, $anz) + $sp) { $f = Js $t "__fehler.join(' | ')"; Check 'keine JS-Fehler' (-not $f) $f }
+  # ---------- Quiz-Board: 2 Kategorien × 3 Werte, alle Fragetypen ----------
+  $bj = Js $host1 @"
+(() => {
+  const q = SQ.neuesQuiz('b'); Object.assign(q.einstellungen, { board: true, boardAbzug: true, boardWaehler: false });
+  const f = SQ.neueFrage('buzzer'); f.text = 'x'; f.kategorie = '  Brot  und   Butter '; f.punkte = 300; q.fragen = [f];
+  const j = SQ.importJson(SQ.exportJson([q]))[0];
+  const alt = SQ.saeubereQuiz({ titel: 'alt', fragen: [{ typ: 'buzzer', text: 'y' }] });
+  const c = SQ.csvZuFragen(SQ.fragenZuCsv(j.fragen)).fragen[0];
+  const v = SQ.csvZuFragen(SQ.csvVorlage()).fragen.map(x => x.kategorie).join(',');
+  return [j.einstellungen.board, j.einstellungen.boardAbzug, j.einstellungen.boardWaehler, j.fragen[0].kategorie, alt.einstellungen.board, alt.fragen[0].kategorie === '', c.kategorie + ':' + c.punkte, v].join('|');
+})()
+"@
+  Check 'Board: JSON/CSV behalten Einstellung, Kategorie und Punktwert; alte Quizze ohne Board; Vorlage mit Kategorien' ($bj -eq 'true|true|false|Brot und Butter|false|true|Brot und Butter:300|Erdkunde,Natur,Natur,Erdkunde') $bj
+  $boardId = Js $host1 @"
+(async () => {
+  const q = SQ.neuesQuiz('Board-Test');
+  Object.assign(q.einstellungen, { board: true, boardAbzug: true, boardWaehler: true });
+  const neu = (typ, kat, wert, text, antwort, extra) => { const f = SQ.neueFrage(typ); f.kategorie = kat; f.punkte = wert; f.text = text; f.antwort = antwort; return Object.assign(f, extra || {}); };
+  // absichtlich durcheinander: das Board sortiert nach Punktwert
+  q.fragen = [
+    neu('buzzer', 'Brot', 300, 'Wie heißt Brot mit Schokolade drauf?', 'Schokobrot'),
+    neu('buzzer', 'Schokolade', 100, 'Woraus wird Schokolade gemacht?', 'Kakao'),
+    neu('buzzer', 'Brot', 100, 'Was braucht Hefeteig zum Aufgehen?', 'Zeit und Wärme'),
+    neu('mc', 'Schokolade', 200, 'Welche Schokolade ist am hellsten?', 'Weiße', { optionen: ['Weiße', 'Zartbitter', 'Vollmilch'], richtig: 0 }),
+    neu('buzzer', 'Brot', 200, 'Wie heißt das Innere eines Brotes?', 'Krume'),
+    neu('eingabe', 'Schokolade', 300, 'Wie heißt die süße Haselnusscreme in Pralinen?', 'Nougat')
+  ];
+  await SQ.speichereQuiz(q); return q.id;
+})()
+"@
+  Js $host1 "SQ.zeigeTab('quizze'), SQ.editorOeffne('$boardId'), 1" | Out-Null
+  $ok = Wait-Js $host1 "document.querySelectorAll('#editor .kategorie-eingabe').length === 6 && [...document.querySelectorAll('#editor label.haken')].some(l => l.textContent.includes('Quiz-Board') && l.querySelector('input').checked) && [...document.querySelectorAll('#editor label.haken')].some(l => l.textContent.includes('Punktwert der Kachel') && l.querySelector('input').checked)" 10
+  Check 'Board: Editor zeigt Board-Einstellungen und 6 Kategorie-Felder' $ok
+  if ($Bilder) {
+    Js $host1 "(() => { document.querySelector('.board-einstellungen').closest('.karte').scrollIntoView({ block: 'start' }); return 1; })()" | Out-Null
+    Start-Sleep -Milliseconds 300; Save-Shot $host1 (Join-Path $projekt 'screenshot-board-editor.png')
+  }
+  Js $host1 "SQ.host.starte('$boardId'), 1" | Out-Null
+  $ok = Wait-Js $host1 "SQ.host.raum() && SQ.host.raum().quiz.titel === 'Board-Test' && SQ.host.raum().code && document.getElementById('raumStatus').hidden" 30
+  $code2 = Js $host1 "SQ.host.raum().code"
+  Check 'Board: Raum gestartet' $ok $code2
+  $banz = Open-Tab ($Basis + "anzeige.html?raum=$code2") 1920 1080
+  $bsp = @()
+  foreach ($n in $namen) {
+    $t = Open-Tab ($Basis + "spielen.html?raum=$code2") 375 812 -Handy
+    Js $t "(() => { document.getElementById('nameEingabe').value = '$n'; document.getElementById('beitretenForm').requestSubmit(); return 1; })()" | Out-Null
+    $bsp += $t
+  }
+  Check 'Board: 3 Spieler verbunden' (Wait-Js $host1 "Object.values(SQ.host.raum().spieler).filter(s => s.online).length === 3" 40)
+  function Punkte-Board() { return Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.punkte).sort().join(', ')" }
+  function Kachel([int]$Nr) { Js $host1 "document.querySelector('#frageInhalt .board-kachel[data-nr=""$Nr""]').click(), 1" | Out-Null }
+  Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null
+  Js $host1 "SQ.host._test.weiter()" | Out-Null
+  Wait-Js $host1 "document.querySelectorAll('#frageInhalt .board-kachel').length === 6" 5 | Out-Null
+  $raster = Js $host1 "[...document.querySelectorAll('#frageInhalt .board-kopf')].map(e => e.textContent).join(',') + '|' + [...document.querySelectorAll('#frageInhalt .board-kachel')].map(e => e.getAttribute('data-nr') + ':' + e.querySelector('.board-wert').textContent).join(',')"
+  Check 'Board: Host zeigt 2 Kategorien als Spalten, Werte aufsteigend' ((Wait-Js $host1 "SQ.host.raum().phase === 'board'" 5) -and $raster -eq 'Brot,Schokolade|2:100,1:100,4:200,3:200,0:300,5:300') $raster
+  Check 'Board: Anzeige zeigt das Board' (Wait-Js $banz "!document.getElementById('anzBoard').hidden && document.querySelectorAll('#anzBoard .board-kachel').length === 6 && document.getElementById('anzNr').textContent === 'Quiz-Board'" 10)
+  Check 'Board: Spieler sehen „Host wählt“' (Wait-Js $bsp[0] "document.getElementById('frageText').textContent.includes('Board')" 10)
+  # Buzzer-Kachel Brot 200: Bernd falsch (Abzug = 200), Anna richtig (+200)
+  Kachel 4
+  Check 'Board: Kachel öffnet Frage (Brot – 200)' (Wait-Js $bsp[1] "document.getElementById('frageNr').textContent.includes('Brot – 200') && !document.getElementById('buzzer').disabled" 10) (Js $bsp[1] "document.getElementById('frageNr').textContent")
+  Check 'Board: Anzeige zeigt Kategorie und Wert' (Wait-Js $banz "document.getElementById('anzNr').textContent === 'Brot – 200' && document.getElementById('anzFrageText').textContent.includes('Krume') === false" 5) (Js $banz "document.getElementById('anzNr').textContent")
+  Buzz $bsp[1]; Wait-Js $host1 "SQ.host.raum().buzzes.length === 1" 5 | Out-Null
+  Js $host1 "SQ.host._test.falsch()" | Out-Null
+  Wait-Js $bsp[0] "!document.getElementById('buzzer').disabled" 5 | Out-Null
+  Buzz $bsp[0]; Wait-Js $host1 "SQ.host.raum().buzzes.length === 1" 5 | Out-Null
+  Js $host1 "SQ.host._test.richtig()" | Out-Null
+  $p = Punkte-Board
+  Check 'Board: Punktwert der Kachel zählt, Abzug = Kachelwert' ($p -eq 'Anna=200, Bernd=-200, Çem Ünal=0') $p
+  Js $host1 "SQ.host._test.weiter()" | Out-Null
+  Check 'Board: zurück zum Board, Kachel gespielt mit Namen' (Wait-Js $host1 "SQ.host.raum().phase === 'board' && document.querySelector('#frageInhalt .board-kachel[data-nr=""4""]').classList.contains('gespielt') && document.querySelector('#frageInhalt .board-kachel[data-nr=""4""]').textContent.includes('Anna')" 5)
+  Check 'Board: Anzeige: Kachel grau, „Anna wählt die nächste Kachel“' (Wait-Js $banz "document.querySelector('#anzBoard .board-kachel[data-nr=""4""]').classList.contains('gespielt') && document.querySelector('.anz-board-hinweis').textContent.includes('Anna wählt')" 5)
+  # Multiple Choice Schokolade 200: Anna und Cem richtig
+  Kachel 3
+  $ok = $true; foreach ($t in $bsp) { $ok = $ok -and (Wait-Js $t "document.querySelectorAll('.mc-knopf').length === 3" 10) }
+  Check 'Board: MC-Kachel bei allen Spielern' $ok
+  Js $bsp[0] "document.querySelectorAll('.mc-knopf')[0].click(), 1" | Out-Null
+  Js $bsp[1] "document.querySelectorAll('.mc-knopf')[1].click(), 1" | Out-Null
+  Js $bsp[2] "document.querySelectorAll('.mc-knopf')[0].click(), 1" | Out-Null
+  Wait-Js $host1 "Object.keys(SQ.host.raum().mcWahl).length === 3" 5 | Out-Null
+  Js $host1 "SQ.host._test.aufloesen()" | Out-Null
+  Js $host1 "SQ.host._test.weiter()" | Out-Null
+  $p = Punkte-Board
+  Check 'Board: MC mit Kachelwert (Anna 400, Cem 200)' ($p -eq 'Anna=400, Bernd=-200, Çem Ünal=200') $p
+  Check 'Board: MC-Kachel zeigt beide Gewinner' (Wait-Js $host1 "document.querySelector('#frageInhalt .board-kachel[data-nr=""3""] .board-namen').textContent === 'Anna, Çem Ünal'" 5)
+  Start-Sleep -Milliseconds 500
+  if ($Bilder) {
+    Save-Shot $host1 (Join-Path $projekt 'screenshot-board-host.png')
+    Wait-Js $banz "document.querySelectorAll('#anzBoard .board-kachel.gespielt').length === 2" 5 | Out-Null
+    Save-Shot $banz (Join-Path $projekt 'screenshot-board-anzeige.png')
+  }
+  # Host auf Handybreite: keine waagrechte Seiten-Scrollbar, Board scrollt in sich
+  Send-Cdp $host1 'Emulation.setDeviceMetricsOverride' @{ width = 375; height = 812; deviceScaleFactor = 2; mobile = $true } | Out-Null
+  Start-Sleep -Milliseconds 400
+  $breite = Js $host1 "document.documentElement.scrollWidth + '/' + document.querySelector('#frageInhalt .board-huelle').clientWidth + '/' + document.querySelector('#frageInhalt .board').scrollWidth"
+  Check 'Board: passt auf 375 px (Seite ohne Querscrollen)' ([int]($breite.Split('/')[0]) -le 375) $breite
+  if ($Bilder) { Js $host1 "document.getElementById('frageInhalt').scrollIntoView({ block: 'start' }), 1" | Out-Null; Start-Sleep -Milliseconds 300; Save-Shot $host1 (Join-Path $projekt 'screenshot-board-handy.png') }
+  Send-Cdp $host1 'Emulation.setDeviceMetricsOverride' @{ width = 1400; height = 1150; deviceScaleFactor = 1; mobile = $false } | Out-Null
+  # Kachel wieder öffnen
+  Kachel 4
+  Check 'Board: gespielte Kachel wieder geöffnet' (Wait-Js $host1 "!SQ.host.raum().gespielt[4] && !document.querySelector('#frageInhalt .board-kachel[data-nr=""4""]').classList.contains('gespielt')" 5)
+  # Antwort eintippen Schokolade 300: Cem richtig (+300), wählt dann
+  Kachel 5
+  Wait-Js $bsp[2] "!document.getElementById('eingabeFeld').disabled" 10 | Out-Null
+  Tippe $bsp[2] 'nougat'
+  Wait-Js $host1 "Object.keys(SQ.host.raum().eingaben).length === 1" 5 | Out-Null
+  Js $host1 "SQ.host._test.aufloesen()" | Out-Null
+  Js $host1 "SQ.host._test.weiter()" | Out-Null
+  $p = Punkte-Board
+  Check 'Board: Antwort eintippen mit Kachelwert (Cem 500)' ($p -eq 'Anna=400, Bernd=-200, Çem Ünal=500') $p
+  Check 'Board: Hinweis „Çem Ünal wählt“ auf Anzeige und Handy' ((Wait-Js $banz "document.querySelector('.anz-board-hinweis').textContent.includes('Çem Ünal wählt')" 5) -and (Wait-Js $bsp[0] "document.getElementById('frageText').textContent.includes('Çem Ünal wählt')" 5))
+  # Rest ohne Antworten durchklicken -> nach der letzten Kachel Endstand
+  foreach ($nr in @(0, 1, 2)) { Kachel $nr; Wait-Js $host1 "SQ.host.raum().phase === 'frage'" 5 | Out-Null; Js $host1 "SQ.host._test.weiter()" | Out-Null; Wait-Js $host1 "SQ.host.raum().phase === 'board'" 5 | Out-Null }
+  Check 'Board: noch eine Kachel offen, noch kein Endstand' ((Js $host1 "SQ.host.raum().phase") -eq 'board')
+  Kachel 4; Wait-Js $host1 "SQ.host.raum().phase === 'frage'" 5 | Out-Null; Js $host1 "SQ.host._test.weiter()" | Out-Null
+  Check 'Board: alle Kacheln gespielt -> Endstand' (Wait-Js $host1 "SQ.host.raum().phase === 'ende'" 5)
+  Check 'Board: Endstand auf Anzeige (Cem vorn)' (Wait-Js $banz "!document.getElementById('anzEnde').hidden && document.querySelector('.anz-podium .platz1').textContent.includes('Çem')" 5)
+  Js $host1 "document.getElementById('raumSchliessen').click(), 1" | Out-Null
+
+  foreach ($t in @($host1, $anz, $banz) + $sp + $bsp) { $f = Js $t "__fehler.join(' | ')"; Check 'keine JS-Fehler' (-not $f) $f }
 } finally {
   try { Stop-Process -Id $chrome.Id -Force } catch { }
   Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*Chrome*' } | Out-Null
