@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SchokobrotderV's Schoko-Quiz</title>
+<meta name="theme-color" content="#3b2214">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="host-seite">
+<header class="kopf">
+  <div class="kopf-inner">
+    <div class="kopf-zeile">
+      <div class="marke">
+        <img class="avatar" src="assets/brand/avatar.jpg" alt="Schokobrot" width="72" height="72">
+        <h1><span class="marke-name">SchokobrotderV's</span> <span data-i18n="titel">Schoko-Quiz</span></h1>
+      </div>
+      <div class="kopf-schalter">
+        <div class="sprache" role="group" aria-label="Sprache / Language">
+          <button type="button" class="sprach-knopf" data-sprache="de">DE</button>
+          <button type="button" class="sprach-knopf" data-sprache="en">EN</button>
+        </div>
+        <div class="sprache theme-wahl" role="group" data-i18n-title="themeLabel">
+          <button type="button" class="sprach-knopf" data-theme-wahl="auto" data-i18n="themeAuto">Auto</button>
+          <button type="button" class="sprach-knopf" data-theme-wahl="light" data-i18n-title="themeHell">☀</button>
+          <button type="button" class="sprach-knopf" data-theme-wahl="dark" data-i18n-title="themeDunkel">☾</button>
+        </div>
+      </div>
+    </div>
+    <p class="untertitel" data-i18n="untertitelHost">Quiz mit Buzzer für Stream und Freunde: Raum starten, Code teilen, losbuzzern.</p>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab aktiv" data-tab="quizze" role="tab" data-i18n="tabQuizze">Meine Quizze</button>
+    <button class="tab" data-tab="editor" role="tab" data-i18n="tabEditor">Bearbeiten</button>
+    <button class="tab" data-tab="raum" role="tab" id="tabRaumKnopf" hidden><span data-i18n="tabRaum">Raum</span> <span id="tabRaumCode" class="tab-code"></span></button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ QUIZZE ============ -->
+  <section id="tab-quizze" class="tabseite aktiv">
+    <div class="karte">
+      <div class="spalte-kopf">
+        <h2 data-i18n="meineQuizze">Meine Quizze</h2>
+        <div class="knopf-reihe ohne-abstand">
+          <button id="neuesQuiz" class="knopf" type="button" data-i18n="btnNeuesQuiz">+ Neues Quiz</button>
+          <button id="beispielQuiz" class="knopf leise" type="button" data-i18n="btnBeispiel">Beispiel-Quiz anlegen</button>
+        </div>
+      </div>
+      <div id="quizListe" class="quiz-liste" aria-live="polite"></div>
+      <p id="speicherHinweis" class="hinweis"></p>
+    </div>
+
+    <div class="karte">
+      <h2 data-i18n="importTitel">Fragen hochladen und sichern</h2>
+      <div class="import-raster">
+        <div class="kachel">
+          <h3 data-i18n="csvTitel">Aus Excel / CSV</h3>
+          <p class="klein" data-i18n="csvText">Vorlage herunterladen, in Excel ausfüllen und als „CSV UTF-8“ (oder normales CSV) speichern. Trennzeichen Semikolon oder Tab, Umlaute gehen.</p>
+          <div class="knopf-reihe">
+            <button id="csvVorlage" class="knopf leise" type="button" data-i18n="btnVorlage">Vorlage herunterladen</button>
+            <button id="csvImport" class="knopf" type="button" data-i18n="btnCsvImport">CSV hochladen</button>
+          </div>
+        </div>
+        <div class="kachel">
+          <h3 data-i18n="jsonTitel">Sicherung (JSON)</h3>
+          <p class="klein" data-i18n="jsonText">Alle Quizze inklusive Bilder als Datei sichern oder wieder einlesen, z. B. auf einem anderen PC.</p>
+          <div class="knopf-reihe">
+            <button id="jsonExportAlle" class="knopf leise" type="button" data-i18n="btnJsonExport">Alle sichern</button>
+            <button id="jsonImport" class="knopf" type="button" data-i18n="btnJsonImport">Sicherung einlesen</button>
+          </div>
+        </div>
+      </div>
+      <input id="csvDatei" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
+      <input id="jsonDatei" type="file" accept=".json,application/json" hidden>
+      <div id="importMeldung" class="meldung" aria-live="polite" hidden></div>
+    </div>
+
+    <div class="karte text">
+      <h2 data-i18n="soGehtsTitel">So geht's</h2>
+      <ol class="schritte">
+        <li data-i18n="soGeht1">Quiz anlegen (oder das Beispiel-Quiz nehmen) und bei „Raum starten“ klicken.</li>
+        <li data-i18n="soGeht2">Code, Link oder QR-Code an die Mitspieler geben. Sie öffnen den Link am Handy oder PC und geben einen Namen ein.</li>
+        <li data-i18n="soGeht3">Für den Stream den Anzeige-Link in OBS als Browserquelle einfügen (mit transparentem Hintergrund, wenn du willst).</li>
+        <li data-i18n="soGeht4">Frage starten, wer zuerst buzzert ist dran. Du klickst Richtig oder Falsch, die Punkte zählen automatisch.</li>
+      </ol>
+      <p class="hinweis" data-i18n="datenschutzHost">Deine Quizze bleiben hier im Browser gespeichert. Mitspieler verbinden sich direkt mit deinem Browser (Peer-to-Peer); gespeichert werden nur die Namen für die Dauer des Raums. Lass diesen Tab während des Quiz offen.</p>
+    </div>
+  </section>
+
+  <!-- ============ EDITOR ============ -->
+  <section id="tab-editor" class="tabseite">
+    <div id="editor"></div>
+  </section>
+
+  <!-- ============ RAUM ============ -->
+  <section id="tab-raum" class="tabseite">
+    <div id="raumStatus" class="meldung" hidden></div>
+    <div class="raum-raster">
+      <aside class="raum-info">
+        <div class="karte">
+          <div class="klein" data-i18n="raumCode">Raum-Code</div>
+          <div id="raumCode" class="raum-code">–</div>
+          <div id="raumQr" class="qr"></div>
+          <div class="feld">
+            <label for="joinLink" data-i18n="joinLink">Link für Mitspieler</label>
+            <div class="link-zeile"><input id="joinLink" type="text" readonly><button id="joinKopieren" class="knopf leise" type="button" data-i18n="btnKopieren">Kopieren</button></div>
+          </div>
+          <div class="feld">
+            <label for="anzeigeLink" data-i18n="anzeigeLink">Anzeige für den Stream (OBS-Browserquelle)</label>
+            <div class="link-zeile"><input id="anzeigeLink" type="text" readonly><button id="anzeigeKopieren" class="knopf leise" type="button" data-i18n="btnKopieren">Kopieren</button></div>
+            <label class="haken"><input id="anzeigeTransparent" type="checkbox" checked> <span data-i18n="transparent">transparenter Hintergrund</span></label>
+            <a id="anzeigeOeffnen" class="link-knopf" href="#" target="_blank" rel="noopener" data-i18n="anzeigeOeffnen">Anzeige in neuem Tab öffnen</a>
+          </div>
+          <p id="dateiHinweis" class="hinweis warn" hidden data-i18n="dateiHinweis">Du hast die Seite als Datei geöffnet. Andere Tabs auf diesem PC können mitmachen, Handys aber nicht. Für Handys die Seite mit „start-lokal.cmd“ oder online öffnen.</p>
+        </div>
+        <div class="karte">
+          <h3 class="ohne-abstand" data-i18n="raumEinstellungen">Einstellungen</h3>
+          <div class="einstellungen-stapel">
+            <label class="zeile-label"><span data-i18n="einstPlus">Punkte für richtig</span> <input id="einstPlus" class="zahl-eingabe" type="number" step="1"></label>
+            <label class="zeile-label"><span data-i18n="einstMinus">Abzug für falsch (Buzzer)</span> <input id="einstMinus" class="zahl-eingabe" type="number" step="1" min="0"></label>
+            <label class="haken"><input id="einstSperre" type="checkbox"> <span data-i18n="einstSperre">Wer falsch antwortet, ist für diese Frage gesperrt</span></label>
+            <label class="haken"><input id="einstFreigabe" type="checkbox"> <span data-i18n="einstFreigabe">Buzzer bei neuer Frage sofort freigeben</span></label>
+            <label class="haken"><input id="einstAuto" type="checkbox"> <span data-i18n="einstAuto">Bei „Richtig“ Antwort automatisch auflösen</span></label>
+            <label class="haken"><input id="raumGesperrt" type="checkbox"> <span data-i18n="raumSperren">Raum sperren (keine neuen Mitspieler)</span></label>
+            <label class="haken"><input id="hostTon" type="checkbox"> <span data-i18n="tonAn">Ton</span></label>
+          </div>
+          <div class="knopf-reihe">
+            <button id="raumSchliessen" class="knopf gefahr" type="button" data-i18n="btnRaumSchliessen">Raum schließen</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="raum-mitte">
+        <div class="karte frage-karte">
+          <div class="spalte-kopf">
+            <h2 id="frageTitel" class="ohne-abstand">–</h2>
+            <span id="frageTyp" class="abzeichen"></span>
+          </div>
+          <div id="frageInhalt"></div>
+        </div>
+
+        <div id="buzzerKarte" class="karte">
+          <div class="spalte-kopf">
+            <h2 class="ohne-abstand" data-i18n="buzzerTitel">Buzzer</h2>
+            <span id="buzzerStatus" class="abzeichen"></span>
+          </div>
+          <div id="buzzerInhalt"></div>
+        </div>
+
+        <div class="karte steuerung">
+          <div class="knopf-reihe ohne-abstand">
+            <button id="btnZurueck" class="knopf leise" type="button" data-i18n="btnZurueck">◀ Zurück</button>
+            <button id="btnAufloesen" class="knopf leise" type="button" data-i18n="btnAufloesen">Antwort auflösen</button>
+            <button id="btnWeiter" class="knopf gross-knopf" type="button" data-i18n="btnWeiter">Nächste Frage ▶</button>
+            <button id="btnEnde" class="knopf leise" type="button" data-i18n="btnEnde">Quiz beenden</button>
+          </div>
+          <p class="hinweis klein" data-i18n="tastenHinweis">Tasten: R = richtig, F = falsch, N = nächste Frage, A = auflösen, B = Buzzer zurücksetzen.</p>
+        </div>
+      </div>
+
+      <aside class="raum-punkte">
+        <div class="karte">
+          <div class="spalte-kopf">
+            <h2 class="ohne-abstand" data-i18n="punkteTitel">Punkte</h2>
+            <span id="spielerZahl" class="klein"></span>
+          </div>
+          <div id="punkteListe" class="punkte-liste"></div>
+          <p class="hinweis klein" data-i18n="pingHinweis">Ping = Laufzeit hin und zurück. Wer weit weg oder im WLAN ist, kommt etwas später an; die Reihenfolge zählt nach Ankunft bei dir.</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<footer class="fuss">
+  <span data-i18n="fussText">Schoko-Quiz von SchokobrotderV · läuft komplett im Browser, Verbindung direkt zwischen den Geräten (WebRTC über PeerJS).</span>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script src="texte.js"></script>
+<script src="gemeinsam.js"></script>
+<script src="speicher.js"></script>
+<script src="editor.js"></script>
+<script src="host.js"></script>
+</body>
+</html>

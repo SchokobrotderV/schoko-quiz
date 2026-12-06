@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Schoko-Quiz – Mitspielen</title>
+<meta name="theme-color" content="#3b2214">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="spieler-seite">
+<header class="kopf kopf-kompakt">
+  <div class="kopf-inner">
+    <div class="kopf-zeile">
+      <div class="marke">
+        <img class="avatar" src="assets/brand/avatar.jpg" alt="Schokobrot" width="44" height="44">
+        <h1><span class="marke-name">SchokobrotderV's</span> <span data-i18n="titel">Schoko-Quiz</span></h1>
+      </div>
+      <div class="kopf-schalter">
+        <button id="tonKnopf" type="button" class="sprach-knopf ton-knopf" data-i18n-title="tonUmschalten">🔊</button>
+        <div class="sprache" role="group" aria-label="Sprache / Language">
+          <button type="button" class="sprach-knopf" data-sprache="de">DE</button>
+          <button type="button" class="sprach-knopf" data-sprache="en">EN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="spieler-main">
+  <div id="banner" class="meldung" hidden></div>
+
+  <!-- Beitreten -->
+  <section id="beitreten" class="karte beitreten-karte">
+    <h2 data-i18n="mitspielen">Mitspielen</h2>
+    <form id="beitretenForm" autocomplete="off">
+      <div class="feld">
+        <label for="codeEingabe" data-i18n="raumCode">Raum-Code</label>
+        <input id="codeEingabe" class="eingabe gross-eingabe code-eingabe" type="text" inputmode="text" autocapitalize="characters" maxlength="8" required>
+      </div>
+      <div class="feld">
+        <label for="nameEingabe" data-i18n="deinName">Dein Name</label>
+        <input id="nameEingabe" class="eingabe gross-eingabe" type="text" maxlength="20" required data-i18n-ph="namePlatzhalter">
+      </div>
+      <button id="beitretenKnopf" class="knopf gross-knopf voll" type="submit" data-i18n="btnBeitreten">Beitreten</button>
+    </form>
+    <p id="beitretenFehler" class="warnung" aria-live="assertive"></p>
+    <p class="hinweis" data-i18n="datenschutzSpieler">Dein Name ist nur in diesem Raum sichtbar und wird nirgends dauerhaft gespeichert. Die Verbindung geht direkt zum Browser des Hosts.</p>
+  </section>
+
+  <!-- Spiel -->
+  <section id="spiel" hidden>
+    <div class="spieler-leiste">
+      <span id="ichName" class="ich-name"></span>
+      <span id="ichPunkte" class="ich-punkte"></span>
+      <span id="verbindung" class="verbindung"></span>
+    </div>
+    <div class="karte spieler-frage">
+      <div class="klein" id="frageNr"></div>
+      <p id="frageText" class="frage-text"></p>
+      <img id="frageBild" class="frage-bild" alt="" hidden>
+      <div id="uhr" class="uhr" hidden></div>
+    </div>
+    <div id="buzzerBereich" class="buzzer-bereich" hidden>
+      <button id="buzzer" type="button" class="buzzer" aria-live="polite">
+        <span id="buzzerText" class="buzzer-text">BUZZ!</span>
+        <span id="buzzerUnter" class="buzzer-unter"></span>
+      </button>
+      <p class="hinweis klein nur-desktop" data-i18n="leertasteHinweis">Tipp: Leertaste drückt den Buzzer.</p>
+    </div>
+    <div id="mcBereich" class="mc-bereich" hidden></div>
+    <div id="rueckmeldung" class="rueckmeldung" aria-live="polite" hidden></div>
+    <div class="karte">
+      <h3 class="ohne-abstand" data-i18n="punkteTitel">Punkte</h3>
+      <ol id="rangKurz" class="rang-kurz"></ol>
+    </div>
+    <p class="mitte"><button id="verlassen" class="link-knopf" type="button" data-i18n="btnVerlassen">Raum verlassen</button></p>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script src="texte.js"></script>
+<script src="gemeinsam.js"></script>
+<script src="client.js"></script>
+<script src="spieler.js"></script>
+</body>
+</html>

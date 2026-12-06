@@ -1,1 +1,86 @@
 ﻿# Schoko-Quiz
+
+Ein Quiz mit Buzzer von SchokobrotderV – für den Stream und für Runden mit Freunden.
+Alles läuft im Browser. Es gibt keinen eigenen Server: Die Mitspieler verbinden sich direkt mit dem Browser des Hosts
+(WebRTC über [PeerJS](https://peerjs.com/) 1.5.5 und dessen kostenlosen öffentlichen Vermittlungsserver).
+
+![Host](screenshot-host.png)
+
+| Spieler (Handy) | Anzeige für den Stream |
+| --- | --- |
+| ![Spieler](screenshot-spieler.png) | ![Anzeige](screenshot-anzeige.png) |
+
+## Die drei Seiten
+
+| Datei | Für wen | Was |
+| --- | --- | --- |
+| `index.html` | Host (du) | Quizze anlegen/bearbeiten, CSV/JSON importieren, Raum starten und moderieren |
+| `spielen.html?raum=CODE` | Mitspieler | Name eingeben, großer Buzzer (auch Leertaste), Multiple Choice antippen |
+| `anzeige.html?raum=CODE&transparent=1` | OBS-Browserquelle | Frage, wer gebuzzert hat, Punktestand; in der Lobby großer QR-Code |
+
+Optionen für die Anzeige: `transparent=1` (durchsichtiger Hintergrund), `punkte=0` (ohne Punktestand),
+`qr=0` (ohne QR-Code in der Lobby), `ton=0` (ohne Ton). In OBS: Browserquelle, 1920 × 1080.
+
+## Ausprobieren
+
+**Am einfachsten: `start-lokal.cmd` doppelklicken.** Das startet einen kleinen Webserver auf diesem PC
+(Port 8080) und öffnet den Browser. Weil die Adresse dann die WLAN-Adresse des PCs enthält
+(z. B. `http://192.168.178.25:8080/`), funktionieren Link und QR-Code auch auf Handys im selben WLAN.
+Fragt Windows nach der Firewall, „Private Netzwerke“ erlauben. Zum Beenden das schwarze Fenster schließen.
+
+Ablauf:
+1. „Beispiel-Quiz anlegen“ → „Raum starten“.
+2. Weitere Tabs öffnen: den Spieler-Link 2–3 Mal (jeder Tab ist ein eigener Spieler) und den Anzeige-Link.
+   Oder mit dem Handy den QR-Code scannen.
+3. „Quiz starten“, buzzern, im Host-Tab „Richtig“/„Falsch“ klicken (oder Tasten R/F/N/A/B).
+
+Nur `index.html` per Doppelklick öffnen (file://) geht auch, dann können aber nur Tabs auf demselben PC mitspielen,
+keine Handys – die Seite zeigt dazu einen Hinweis. Richtig rund wird es, sobald die Seite online ist (GitHub Pages).
+
+## Fragen hochladen
+
+- **Editor** im Browser: Buzzer-Fragen (freie Antwort, du entscheidest) und Multiple Choice (2–6 Antworten,
+  automatische Wertung, optionales Zeitlimit), Punkte pro Frage, Bild per Link oder Upload
+  (wird automatisch auf höchstens ca. 340 KB verkleinert).
+- **CSV aus Excel**: Vorlage herunterladen, ausfüllen, speichern. Semikolon oder Tab als Trennzeichen,
+  UTF-8 oder normales Excel-CSV (Umlaute gehen in beiden Fällen). Spalten:
+  `Typ; Frage; Antwort; A; B; C; D; Richtig; Punkte; Zeit; Bild` (Typ = `buzzer` oder `mc`, Richtig = A–D).
+  Zeilen mit Fehlern werden übersprungen und mit Zeilennummer angezeigt.
+- **JSON-Sicherung**: alle Quizze inkl. hochgeladener Bilder als Datei sichern und wieder einlesen.
+
+Quizze werden im Browser des Hosts gespeichert (IndexedDB, notfalls localStorage). Sie sind weg, wenn man die
+Browserdaten löscht – deshalb ab und zu „Alle sichern“.
+
+## Wie es technisch funktioniert
+
+- Der Host-Browser ist die einzige Instanz, die entscheidet. Er meldet sich beim PeerJS-Vermittler unter
+  `schokoquiz-v1-<code>` an; Spieler verbinden sich über den Code direkt mit ihm.
+- **Fairness:** Der Host nimmt Buzzer in der Reihenfolge an, in der sie bei ihm ankommen, und zeigt die Abstände in ms.
+  Jeder Spieler hat eine gemessene Ping-Zeit; wenn zwei Buzzer knapper auseinanderliegen als der Ping-Unterschied,
+  zeigt die Host-Ansicht einen Hinweis „Knapp“.
+- **Die Antwort** wird erst beim Auflösen an Spieler und Anzeige geschickt, vorher steht sie nirgends in deren Browser.
+- **Neu laden:** Spieler bekommen einen Token (nur in der Sitzung des Tabs gespeichert) und behalten nach einem
+  Neuladen Namen und Punkte. Lädt der Host neu, läuft der Raum mit gleichem Code weiter und alle verbinden sich
+  von selbst neu. Schließt der Host den Tab, sehen alle eine klare Meldung und es wird weiter versucht.
+- **Datenschutz:** Gespeichert werden nur die Namen, und nur für die Dauer des Raums (sessionStorage im Host-Tab).
+- Verbindungseinstellungen (STUN-Server, eigener Vermittler, TURN) stehen in `config.js`.
+
+## Grenzen und offene Punkte
+
+- **Strenge Netze:** Manche Firmen-/Schul-/Hotel-WLANs oder Mobilfunknetze blockieren Peer-to-Peer. Dann erscheint
+  eine Meldung mit dem Tipp, das Netz zu wechseln. Abhilfe wäre ein **TURN-Server** (offener Punkt: braucht einen
+  Anbieter bzw. Zugangsdaten, z. B. einen kostenlosen Kontingent-Tarif; Eintrag dann in `config.js`).
+- Der **öffentliche PeerJS-Vermittler** ist kostenlos, aber ohne Garantie. Fällt er aus, können keine neuen Spieler
+  beitreten (bestehende Verbindungen laufen weiter). Später ließe sich ein eigener Vermittler eintragen.
+- Der Host-Tab muss während des Quiz offen bleiben (darf im Hintergrund sein).
+- Getestet mit Host + 3 Spielern + Anzeige in einem Browser auf einem PC. Viele Spieler (≫ 30) und echte Handys in
+  verschiedenen Netzen sind noch nicht getestet.
+- PeerJS und die QR-Bibliothek kommen von CDNs (jsdelivr, cdnjs, Version fest, mit Prüfsumme).
+
+## Tests
+
+`werkzeuge\test\test-ablauf.ps1` startet Headless-Chrome mit Host, 3 Spielern und Anzeige (echte Verbindungen über
+den Vermittler) und prüft Beitreten, Buzzer-Reihenfolge, Richtig/Falsch/Sperre, Multiple Choice, Bildfrage,
+Neuladen von Spieler und Host, Rauswerfen, Raum schließen, falschen Code sowie CSV/JSON-Import.
+Vorher den Server starten: `powershell -File werkzeuge\server.ps1 -Port 8765`, dann
+`powershell -ExecutionPolicy Bypass -File werkzeuge\test\test-ablauf.ps1 [-Bilder]` (`-Bilder` erzeugt die Screenshots).

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schoko-Quiz – Anzeige</title>
+<meta name="theme-color" content="#3b2214">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="anzeige-seite">
+<!-- Einrichten (nur wenn kein Raum in der Adresse steht) -->
+<section id="einrichten" class="karte einrichten-karte" hidden>
+  <div class="marke">
+    <img class="avatar" src="assets/brand/avatar.jpg" alt="Schokobrot" width="56" height="56">
+    <h1><span class="marke-name">SchokobrotderV's</span> <span data-i18n="anzeigeTitel">Schoko-Quiz Anzeige</span></h1>
+  </div>
+  <form id="einrichtenForm">
+    <div class="feld">
+      <label for="anzCode" data-i18n="raumCode">Raum-Code</label>
+      <input id="anzCode" class="eingabe gross-eingabe code-eingabe" type="text" maxlength="8" required>
+    </div>
+    <label class="haken"><input id="anzTransparent" type="checkbox" checked> <span data-i18n="transparent">transparenter Hintergrund</span></label>
+    <label class="haken"><input id="anzPunkteHaken" type="checkbox" checked> <span data-i18n="anzPunkteZeigen">Punktestand zeigen</span></label>
+    <label class="haken"><input id="anzTon" type="checkbox" checked> <span data-i18n="tonAn">Ton</span></label>
+    <button class="knopf gross-knopf" type="submit" data-i18n="anzeigeStarten">Anzeige starten</button>
+  </form>
+  <p class="hinweis" data-i18n="anzeigeHilfe">In OBS: Quelle hinzufügen → Browser → diese Adresse einfügen, Breite 1920, Höhe 1080. Der Hintergrund ist dann durchsichtig.</p>
+  <div class="sprache" role="group" aria-label="Sprache / Language">
+    <button type="button" class="sprach-knopf" data-sprache="de">DE</button>
+    <button type="button" class="sprach-knopf" data-sprache="en">EN</button>
+  </div>
+</section>
+
+<!-- Anzeige -->
+<div id="buehne" class="buehne" hidden>
+  <header class="anz-kopf">
+    <div class="marke">
+      <img class="avatar" src="assets/brand/avatar.jpg" alt="" width="56" height="56">
+      <div><span class="marke-name">SchokobrotderV's Schoko-Quiz</span><div id="anzTitel" class="anz-titel"></div></div>
+    </div>
+    <div class="anz-kopf-rechts">
+      <div id="anzNr" class="anz-nr"></div>
+      <div id="anzMitmachen" class="anz-mitmachen"></div>
+    </div>
+  </header>
+  <div class="anz-raster">
+    <div class="anz-haupt">
+      <div id="anzStatus" class="anz-panel anz-status" hidden></div>
+      <div id="anzLobby" class="anz-panel anz-lobby" hidden></div>
+      <div id="anzFrage" class="anz-panel" hidden>
+        <p id="anzFrageText" class="anz-frage-text"></p>
+        <img id="anzBild" class="anz-bild" alt="" hidden>
+        <div id="anzOptionen" class="anz-optionen"></div>
+        <div id="anzUhr" class="uhr anz-uhr" hidden></div>
+        <div id="anzLoesung" class="anz-loesung" hidden></div>
+      </div>
+      <div id="anzBuzz" class="anz-panel anz-buzz" hidden></div>
+      <div id="anzEnde" class="anz-panel" hidden></div>
+    </div>
+    <aside id="anzPunkte" class="anz-panel anz-punkte" hidden>
+      <h2 data-i18n="punkteTitel">Punkte</h2>
+      <ol id="anzRang" class="anz-rang"></ol>
+    </aside>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script src="texte.js"></script>
+<script src="gemeinsam.js"></script>
+<script src="client.js"></script>
+<script src="anzeige.js"></script>
+</body>
+</html>
