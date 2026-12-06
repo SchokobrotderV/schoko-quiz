@@ -1,7 +1,8 @@
 ﻿# Ende-zu-Ende-Test: Host + 3 Spieler + Anzeige in Headless-Chrome, echte PeerJS-Verbindungen über den öffentlichen Vermittler.
 # Voraussetzung: lokaler Server läuft (z. B. werkzeuge\server.ps1 -Port 8765) und Internet ist da.
-# Aufruf: powershell -ExecutionPolicy Bypass -File werkzeuge\test\test-ablauf.ps1 [-Basis http://localhost:8765/] [-Bilder]
-param([string]$Basis = 'http://localhost:8765/', [switch]$Bilder)
+# Aufruf: powershell -ExecutionPolicy Bypass -File werkzeuge\test\test-ablauf.ps1 [-Basis http://localhost:8765/] [-Bilder] [-BilderReihe <Ordner>]
+# -BilderReihe: Screenshots der Einstellung „Nächster in der Reihe“ im Editor und der Host-Ansicht nach „Falsch“ in diesen Ordner
+param([string]$Basis = 'http://localhost:8765/', [switch]$Bilder, [string]$BilderReihe = '')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'cdp.ps1')
 $projekt = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -24,6 +25,17 @@ try {
 })()
 "@
   Check 'CSV/JSON: Semikolon, Anführungszeichen, Tab, Excel-ANSI, Vorlage, Sicherung' ($csv -eq '2|1|Was ist "Käse"; lecker?|2|Schoko|Süß?|3|0|1|5') $csv
+  $reihe = Js $host1 @"
+(() => {
+  const neu = SQ.neuesQuiz('x').einstellungen.reiheNachFalsch;
+  const alt = SQ.saeubereQuiz({ titel: 'alt', einstellungen: { plus: 1 }, fragen: [] }).einstellungen.reiheNachFalsch;
+  const q = SQ.beispielQuiz(); q.einstellungen.reiheNachFalsch = false;
+  const aus = SQ.importJson(SQ.exportJson([q]))[0].einstellungen.reiheNachFalsch;
+  const json = SQ.exportJson([q]).includes('"reiheNachFalsch": false');
+  return [neu, alt, aus, json].join('|');
+})()
+"@
+  Check 'Einstellung Reihe: Standard an, alte Quizze an, JSON-Export/Import behält „aus“' ($reihe -eq 'true|true|false|true') $reihe
   $quizId = Js $host1 @"
 (async () => {
   const q = SQ.beispielQuiz();
@@ -37,10 +49,20 @@ try {
   window.__bildKB = Math.round(f.bild.length / 1024);
   q.fragen.splice(2, 0, f);
   await SQ.speichereQuiz(q);
-  SQ.host.starte(q.id);
   return q.id;
 })()
 "@
+  # Editor: Haken „Nächster in der Reihe“ ist da und standardmäßig an
+  Js $host1 "SQ.editorOeffne('$quizId'), 1" | Out-Null
+  $ok = Wait-Js $host1 "[...document.querySelectorAll('#editor label.haken')].some(l => l.textContent.includes('Nächste in der Reihe') && l.querySelector('input').checked)" 10
+  Check 'Editor: Einstellung „Nächster in der Reihe“ sichtbar, standardmäßig an' $ok
+  if ($BilderReihe) {
+    Js $host1 "(() => { const l = [...document.querySelectorAll('#editor label.haken')].find(l => l.textContent.includes('Nächste in der Reihe')); l.closest('.karte').scrollIntoView({ block: 'center' }); l.style.outline = '3px solid #e8a33d'; l.style.outlineOffset = '4px'; return 1; })()" | Out-Null
+    Start-Sleep -Milliseconds 300
+    Save-Shot $host1 (Join-Path $BilderReihe 'editor-einstellung-reihe.png')
+    Js $host1 "[...document.querySelectorAll('#editor label.haken')].forEach(l => l.style.outline = ''), 1" | Out-Null
+  }
+  Js $host1 "SQ.host.starte('$quizId'), 1" | Out-Null
   Check 'Bild verkleinert und unter Limit' ((Js $host1 "__bildKB") -le 342) ("$(Js $host1 '__bildKB') KB")
   $ok = Wait-Js $host1 "SQ.host.raum() && SQ.host.raum().code && document.getElementById('raumStatus').hidden" 30
   $code = Js $host1 "SQ.host.raum().code"
@@ -96,13 +118,70 @@ try {
   Start-Sleep -Milliseconds 300
   Check 'Doppelter Buzz ignoriert' ((Js $host1 "SQ.host.raum().buzzes.length") -eq 3)
 
-  # Falsch -> Bernd gesperrt, Buzzer wieder frei
+  function Buzz($tab) { Js $tab "document.getElementById('buzzer').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 1" | Out-Null }
+  function Reihe() { return Js $host1 "(() => { const R = SQ.host.raum(); return R.buzzes.map(b => R.spieler[b.id] ? R.spieler[b.id].name : '?').join(', '); })()" }
+  function Buzz-Alle3() {   # Bernd, Anna, Cem in dieser Reihenfolge
+    foreach ($i in @(1, 0, 2)) { Wait-Js $sp[$i] "!document.getElementById('buzzer').disabled" 5 | Out-Null; Buzz $sp[$i]; $n = @(1, 0, 2).IndexOf($i) + 1; Wait-Js $host1 "SQ.host.raum().buzzes.length === $n" 5 | Out-Null }
+    return Reihe
+  }
+
+  # ===== Modus „Nächster in der Reihe“ (Standard: an) =====
+  Check 'Raum übernimmt Einstellung Reihe = an' ((Js $host1 "SQ.host.raum().einst.reiheNachFalsch === true && document.getElementById('einstReihe').checked") -eq $true)
+  # Falsch -> Bernd gesperrt, Anna (Platz 2) ist jetzt dran, Cem wartet
   Js $host1 "SQ.host._test.falsch()" | Out-Null
-  Check 'Nach Falsch: Bernd gesperrt' (Wait-Js $sp[1] "document.getElementById('buzzer').classList.contains('gesperrt')" 5)
-  Check 'Nach Falsch: Anna kann wieder buzzern' (Wait-Js $sp[0] "!document.getElementById('buzzer').disabled" 5)
-  Js $sp[0] "document.getElementById('buzzer').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 1" | Out-Null
+  Check 'Reihe: nach Falsch ist Anna dran, Cem wartet' ((Reihe) -eq 'Anna, Çem Ünal') (Reihe)
+  Check 'Reihe: Bernd gesperrt' (Wait-Js $sp[1] "document.getElementById('buzzer').classList.contains('gesperrt')" 5)
+  Check 'Reihe: Anna sieht „DU BIST DRAN“' (Wait-Js $sp[0] "document.getElementById('buzzer').classList.contains('erster')" 5) (Js $sp[0] "document.getElementById('buzzerText').textContent")
+  Check 'Reihe: Cem sieht Platz 2' (Wait-Js $sp[2] "document.getElementById('buzzer').classList.contains('spaet') && /2/.test(document.getElementById('buzzerText').textContent)" 5) (Js $sp[2] "document.getElementById('buzzerText').textContent + ' / ' + document.getElementById('buzzerUnter').textContent")
+  Check 'Reihe: Host zeigt Anna mit Richtig/Falsch und Hinweis' (Wait-Js $host1 "document.querySelector('.buzz-erster .buzz-name').textContent === 'Anna' && document.querySelector('.urteil-knoepfe') && document.querySelector('.urteil.schlecht').textContent.includes('jetzt ist Anna dran')" 5) (Js $host1 "document.getElementById('buzzerInhalt').innerText.replace(/\n+/g, ' / ')")
+  Check 'Reihe: Anzeige zeigt „Bernd lag falsch“ und Anna' (Wait-Js $anz "document.querySelector('.anz-urteil.schlecht') && document.querySelector('.anz-urteil.schlecht').textContent.includes('Bernd') && document.querySelector('.anz-buzz-erster').textContent.includes('Anna')" 5)
+  if ($BilderReihe) { Start-Sleep -Milliseconds 400; Save-Shot $host1 (Join-Path $BilderReihe 'host-reihe-nach-falsch.png'); Save-Shot $anz (Join-Path $BilderReihe 'anzeige-reihe-nach-falsch.png'); Save-Shot $sp[0] (Join-Path $BilderReihe 'spieler-reihe-nach-falsch.png') }
+  # Falsch -> Cem ist dran
+  Js $host1 "SQ.host._test.falsch()" | Out-Null
+  Check 'Reihe: nach 2. Falsch ist Cem dran' ((Reihe) -eq 'Çem Ünal') (Reihe)
+  Check 'Reihe: Cem sieht „DU BIST DRAN“' (Wait-Js $sp[2] "document.getElementById('buzzer').classList.contains('erster')" 5)
+  # Falsch -> Reihe leer, Buzzer frei, aber alle 3 gesperrt
+  Js $host1 "SQ.host._test.falsch()" | Out-Null
+  Check 'Reihe leer: Buzzer wieder frei, alle drei gesperrt' ((Js $host1 "(() => { const R = SQ.host.raum(); return R.buzzes.length === 0 && R.buzzerFrei && Object.keys(R.gesperrt).length === 3; })()") -eq $true)
+  $ok = $true; foreach ($t in $sp) { $ok = $ok -and (Wait-Js $t "document.getElementById('buzzer').disabled && document.getElementById('buzzer').classList.contains('gesperrt')" 5) }
+  Check 'Reihe leer: kein Gesperrter kann buzzern' $ok
+  # Buzzer zurücksetzen hebt Sperren auf
+  Js $host1 "SQ.host._test.reset()" | Out-Null
+  $ok = $true; foreach ($t in $sp) { $ok = $ok -and (Wait-Js $t "!document.getElementById('buzzer').disabled" 5) }
+  Check 'Zurücksetzen: Sperren weg, alle können buzzern' $ok
+  # Übersprungen wird, wer getrennt ist (hier simuliert: Anna offline)
+  $f = Buzz-Alle3
+  Check 'Neue Runde: Reihenfolge Bernd, Anna, Cem' ($f -eq 'Bernd, Anna, Çem Ünal') $f
+  Js $host1 "(() => { const R = SQ.host.raum(); Object.values(R.spieler).find(s => s.name === 'Anna').online = false; return 1; })()" | Out-Null
+  Js $host1 "SQ.host._test.falsch()" | Out-Null
+  Check 'Reihe: getrennte Anna wird übersprungen, Cem ist dran' ((Reihe) -eq 'Çem Ünal') (Reihe)
+  Js $host1 "(() => { const R = SQ.host.raum(); Object.values(R.spieler).find(s => s.name === 'Anna').online = true; return 1; })()" | Out-Null
+  # Richtig leert die Reihe
+  Js $host1 "SQ.host._test.reset()" | Out-Null
+  $f = Buzz-Alle3
+  Js $host1 "(() => { SQ.host.raum().einst.autoAufloesen = false; SQ.host._test.richtig(); SQ.host.raum().einst.autoAufloesen = true; return 1; })()" | Out-Null
+  Check 'Richtig leert die Reihe (Bernd +1)' ((Js $host1 "(() => { const R = SQ.host.raum(); return R.buzzes.length === 0 && !R.buzzerFrei && Object.values(R.spieler).find(s => s.name === 'Bernd').punkte === 1; })()") -eq $true) $f
+  Js $host1 "(() => { Object.values(SQ.host.raum().spieler).find(s => s.name === 'Bernd').punkte = 0; return 1; })()" | Out-Null
+  Js $host1 "SQ.host._test.reset()" | Out-Null
+
+  # ===== Modus aus: nach Falsch ist der Buzzer für alle frei =====
+  Js $host1 "document.getElementById('einstReihe').click(), 1" | Out-Null
+  Check 'Host-Einstellung Reihe ausgeschaltet' ((Js $host1 "SQ.host.raum().einst.reiheNachFalsch") -eq $false)
+  $f = Buzz-Alle3
+  Check 'Aus: Reihenfolge Bernd, Anna, Cem' ($f -eq 'Bernd, Anna, Çem Ünal') $f
+  Js $host1 "SQ.host._test.falsch()" | Out-Null
+  Check 'Aus: nach Falsch Reihe leer, Buzzer frei' ((Js $host1 "(() => { const R = SQ.host.raum(); return R.buzzes.length === 0 && R.buzzerFrei; })()") -eq $true) (Reihe)
+  Check 'Aus: Bernd gesperrt' (Wait-Js $sp[1] "document.getElementById('buzzer').classList.contains('gesperrt')" 5)
+  Check 'Aus: Anna und Cem können wieder buzzern' ((Wait-Js $sp[0] "!document.getElementById('buzzer').disabled" 5) -and (Wait-Js $sp[2] "!document.getElementById('buzzer').disabled" 5))
+  Check 'Aus: Host zeigt „Buzzer wieder frei“' (Wait-Js $host1 "document.querySelector('.urteil.schlecht') && document.querySelector('.urteil.schlecht').textContent.includes('wieder frei')" 5)
+  Buzz $sp[0]
   Wait-Js $host1 "SQ.host.raum().buzzes.length === 1" 5 | Out-Null
+  Buzz $sp[2]
+  Wait-Js $host1 "SQ.host.raum().buzzes.length === 2" 5 | Out-Null
+  Check 'Aus: neue Reihenfolge Anna, Cem' ((Reihe) -eq 'Anna, Çem Ünal') (Reihe)
+  Js $host1 "document.getElementById('einstReihe').click(), 1" | Out-Null   # wieder an (Standard)
   Js $host1 "SQ.host._test.richtig()" | Out-Null
+  Check 'Richtig leert die Reihe (Anna)' ((Js $host1 "SQ.host.raum().buzzes.length") -eq 0)
   Check 'Punkte nach Richtig (Anna 1)' (Wait-Js $sp[0] "document.getElementById('ichPunkte').textContent.startsWith('1 ')" 5) (Js $sp[0] "document.getElementById('ichPunkte').textContent")
   Check 'Antwort nach Auflösung beim Spieler sichtbar' (Wait-Js $sp[2] "document.getElementById('rueckmeldung').textContent.includes('Mars')" 5)
   Check 'Anzeige zeigt „hat recht“' (Wait-Js $anz "document.querySelector('.anz-urteil.gut')" 5)

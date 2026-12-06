@@ -220,7 +220,7 @@
     var sp = R.spieler[R.buzzes[0].id]; if (!sp) return;
     sp.punkte = runde2(sp.punkte + punkteFuer(f));
     R.urteil = { id: sp.id, name: sp.name, richtig: true, punkte: punkteFuer(f) };
-    R.buzzerFrei = false;
+    R.buzzerFrei = false; R.buzzes = []; R.runde++; // Reihe leeren
     SQ.ton.richtig();
     if (R.einst.autoAufloesen) R.aufgeloest = true;
     aendere();
@@ -233,7 +233,18 @@
     sp.punkte = runde2(sp.punkte - minus);
     R.urteil = { id: sp.id, name: sp.name, richtig: false, punkte: -minus };
     if (R.einst.sperreFalsche) R.gesperrt[sp.id] = true;
-    R.buzzes = []; R.runde++; R.buzzerFrei = true;
+    // Reihe: Wer schon gebuzzert hat, kommt in Ankunftsreihenfolge dran (Gesperrte, Gekickte, Getrennte werden übersprungen).
+    // Erst wenn niemand mehr wartet, ist der Buzzer wieder für alle Nicht-Gesperrten frei.
+    var rest = R.einst.reiheNachFalsch === true ? R.buzzes.slice(1).filter(function (b) {
+      var s = R.spieler[b.id]; return s && s.online && !R.gesperrt[b.id];
+    }) : [];
+    if (rest.length) {
+      R.urteil.weiter = R.spieler[rest[0].id].name;
+      R.buzzes = rest; // Runde bleibt gleich: Buzzer, die gerade unterwegs sind, reihen sich hinten ein
+    } else {
+      R.buzzes = []; R.runde++;
+    }
+    R.buzzerFrei = true;
     SQ.ton.falsch();
     aendere();
   }
@@ -394,6 +405,7 @@
     setzeWertWennNichtFokus("einstPlus", R.einst.plus);
     setzeWertWennNichtFokus("einstMinus", R.einst.minus);
     SQ.$("einstSperre").checked = !!R.einst.sperreFalsche;
+    SQ.$("einstReihe").checked = R.einst.reiheNachFalsch === true;
     SQ.$("einstFreigabe").checked = !!R.einst.autoFreigabe;
     SQ.$("einstAuto").checked = !!R.einst.autoAufloesen;
     SQ.$("raumGesperrt").checked = !!R.gesperrtRaum;
@@ -480,12 +492,13 @@
 
     if (R.urteil) {
       box.appendChild(h("div", { class: "urteil " + (R.urteil.richtig ? "gut" : "schlecht") },
-        R.urteil.richtig ? t("urteilRichtig", R.urteil.name, R.urteil.punkte) : t("urteilFalsch", R.urteil.name, R.urteil.punkte)));
+        R.urteil.richtig ? t("urteilRichtig", R.urteil.name, R.urteil.punkte)
+          : (R.urteil.weiter && erster ? t("urteilFalschWeiter", R.urteil.name, R.urteil.punkte, R.urteil.weiter) : t("urteilFalsch", R.urteil.name, R.urteil.punkte))));
     }
     if (erster) {
       var s0 = R.spieler[erster.id];
       box.appendChild(h("div", { class: "buzz-erster" },
-        h("div", { class: "klein", text: t("istDran") }),
+        h("div", { class: "klein", text: R.urteil && R.urteil.weiter ? t("jetztDran") : t("istDran") }),
         h("div", { class: "buzz-name", text: s0 ? s0.name : "?" }),
         h("div", { class: "klein", text: pingText(s0) })));
       if (!(R.urteil && R.urteil.richtig) && !R.aufgeloest) {
@@ -562,6 +575,7 @@
   SQ.$("einstPlus").addEventListener("change", function () { var n = Number(this.value); if (R && isFinite(n)) { R.einst.plus = n; aendere(); } });
   SQ.$("einstMinus").addEventListener("change", function () { var n = Number(this.value); if (R && isFinite(n)) { R.einst.minus = Math.abs(n); aendere(); } });
   SQ.$("einstSperre").addEventListener("change", function () { if (R) { R.einst.sperreFalsche = this.checked; aendere(); } });
+  SQ.$("einstReihe").addEventListener("change", function () { if (R) { R.einst.reiheNachFalsch = this.checked; aendere(); } });
   SQ.$("einstFreigabe").addEventListener("change", function () { if (R) { R.einst.autoFreigabe = this.checked; aendere(); } });
   SQ.$("einstAuto").addEventListener("change", function () { if (R) { R.einst.autoAufloesen = this.checked; aendere(); } });
   SQ.$("raumGesperrt").addEventListener("change", function () { if (R) { R.gesperrtRaum = this.checked; aendere(); } });

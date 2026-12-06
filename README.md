@@ -58,6 +58,10 @@ Browserdaten löscht – deshalb ab und zu „Alle sichern“.
 - **Fairness:** Der Host nimmt Buzzer in der Reihenfolge an, in der sie bei ihm ankommen, und zeigt die Abstände in ms.
   Jeder Spieler hat eine gemessene Ping-Zeit; wenn zwei Buzzer knapper auseinanderliegen als der Ping-Unterschied,
   zeigt die Host-Ansicht einen Hinweis „Knapp“.
+- **Reihe nach „Falsch“** (Einstellung pro Quiz, Standard an): Wer nach dem Ersten gebuzzert hat, kommt der Reihe nach
+  dran (Gesperrte, Rausgeworfene und Getrennte werden übersprungen). Erst wenn niemand mehr wartet, ist der Buzzer
+  wieder für alle frei. Ist die Einstellung aus, wird der Buzzer nach „Falsch“ sofort für alle freigegeben.
+  „Richtig“, nächste Frage und „Buzzer zurücksetzen“ leeren die Reihe.
 - **Die Antwort** wird erst beim Auflösen an Spieler und Anzeige geschickt, vorher steht sie nirgends in deren Browser.
 - **Neu laden:** Spieler bekommen einen Token (nur in der Sitzung des Tabs gespeichert) und behalten nach einem
   Neuladen Namen und Punkte. Lädt der Host neu, läuft der Raum mit gleichem Code weiter und alle verbinden sich
@@ -80,7 +84,7 @@ Browserdaten löscht – deshalb ab und zu „Alle sichern“.
 ## Tests
 
 `werkzeuge\test\test-ablauf.ps1` startet Headless-Chrome mit Host, 3 Spielern und Anzeige (echte Verbindungen über
-den Vermittler) und prüft Beitreten, Buzzer-Reihenfolge, Richtig/Falsch/Sperre, Multiple Choice, Bildfrage,
+den Vermittler) und prüft Beitreten, Buzzer-Reihenfolge, Richtig/Falsch/Sperre, die Reihe nach „Falsch“ (an und aus), Multiple Choice, Bildfrage,
 Neuladen von Spieler und Host, Rauswerfen, Raum schließen, falschen Code sowie CSV/JSON-Import.
 Vorher den Server starten: `powershell -File werkzeuge\server.ps1 -Port 8765`, dann
 `powershell -ExecutionPolicy Bypass -File werkzeuge\test\test-ablauf.ps1 [-Bilder]` (`-Bilder` erzeugt die Screenshots).

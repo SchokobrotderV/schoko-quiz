@@ -5,7 +5,7 @@
 
   // ---------- Datenmodell ----------
   SQ.neueEinstellungen = function () {
-    return { plus: 1, minus: 0, sperreFalsche: true, autoFreigabe: true, autoAufloesen: true };
+    return { plus: 1, minus: 0, sperreFalsche: true, reiheNachFalsch: true, autoFreigabe: true, autoAufloesen: true };
   };
   SQ.neueFrage = function (typ) {
     return { id: SQ.zufall(8), typ: typ === "mc" ? "mc" : "buzzer", text: "", antwort: "", optionen: typ === "mc" ? ["", "", "", ""] : [], richtig: 0, punkte: null, zeit: null, bild: "" };
@@ -23,7 +23,7 @@
     var e = q.einstellungen || {};
     neu.einstellungen = {
       plus: zahl(e.plus, 1), minus: zahl(e.minus, 0),
-      sperreFalsche: e.sperreFalsche !== false, autoFreigabe: e.autoFreigabe !== false, autoAufloesen: e.autoAufloesen !== false
+      sperreFalsche: e.sperreFalsche !== false, reiheNachFalsch: e.reiheNachFalsch !== false, autoFreigabe: e.autoFreigabe !== false, autoAufloesen: e.autoAufloesen !== false
     };
     neu.fragen = (Array.isArray(q.fragen) ? q.fragen : []).map(saeubereFrage).filter(Boolean);
     return neu;

@@ -161,6 +161,7 @@
         zahlFeld(t("einstPlus"), e.plus, function (v) { e.plus = v; }),
         zahlFeld(t("einstMinus"), e.minus, function (v) { e.minus = Math.abs(v); }),
         haken(t("einstSperre"), e.sperreFalsche, function (v) { e.sperreFalsche = v; }),
+        haken(t("einstReihe"), e.reiheNachFalsch, function (v) { e.reiheNachFalsch = v; }),
         haken(t("einstFreigabe"), e.autoFreigabe, function (v) { e.autoFreigabe = v; }),
         haken(t("einstAuto"), e.autoAufloesen, function (v) { e.autoAufloesen = v; })
       )

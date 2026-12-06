@@ -119,7 +119,7 @@
     buzzKey = key; b.hidden = true;
     if (frage.typ === "buzzer" && (z.buzzes.length || z.urteil)) {
       b.hidden = false; SQ.leere(b);
-      if (z.urteil && (!z.buzzes.length || z.urteil.richtig)) {
+      if (z.urteil && (!z.buzzes.length || z.urteil.richtig || z.urteil.weiter)) {
         b.appendChild(h("div", { class: "anz-urteil " + (z.urteil.richtig ? "gut" : "schlecht") }, z.urteil.richtig ? t("anzRichtig", z.urteil.name) : t("anzFalsch", z.urteil.name)));
       }
       if (z.buzzes.length && !(z.urteil && z.urteil.richtig)) {
