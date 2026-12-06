@@ -372,10 +372,19 @@ try {
   Check 'Board: Host zeigt 2 Kategorien als Spalten, Werte aufsteigend' ((Wait-Js $host1 "SQ.host.raum().phase === 'board'" 5) -and $raster -eq 'Brot,Schokolade|2:100,1:100,4:200,3:200,0:300,5:300') $raster
   Check 'Board: Anzeige zeigt das Board' (Wait-Js $banz "!document.getElementById('anzBoard').hidden && document.querySelectorAll('#anzBoard .board-kachel').length === 6 && document.getElementById('anzNr').textContent === 'Quiz-Board'" 10)
   Check 'Board: Spieler sehen „Host wählt“' (Wait-Js $bsp[0] "document.getElementById('frageText').textContent.includes('Board')" 10)
+  $ok = $true; foreach ($t in $bsp) { $ok = $ok -and (Wait-Js $t "!document.getElementById('spielerBoard').hidden && document.querySelectorAll('#spielerBoard .board-kachel').length === 6 && document.querySelectorAll('#spielerBoard .board-kopf').length === 2" 10) }
+  $sraster = Js $bsp[0] "[...document.querySelectorAll('#spielerBoard .board-kopf')].map(e => e.textContent).join(',') + '|' + [...document.querySelectorAll('#spielerBoard .board-kachel')].map(e => e.getAttribute('data-nr') + ':' + e.querySelector('.board-wert').textContent).join(',')"
+  Check 'Board: alle Spieler sehen das Board (2 Kategorien, Werte aufsteigend)' ($ok -and $sraster -eq 'Brot,Schokolade|2:100,1:100,4:200,3:200,0:300,5:300') $sraster
+  Check 'Board: Spieler-Board nur ansehen (keine Knöpfe, kein Hinweis ohne Wähler)' ((Js $bsp[0] "document.querySelectorAll('#spielerBoard button').length === 0 && !document.querySelector('#spielerBoard .board-hinweis')") -eq $true)
+  $sb = Js $bsp[0] "document.documentElement.scrollWidth + '/' + document.querySelector('#spielerBoard .board').scrollWidth + '/' + document.querySelector('#spielerBoard .board-huelle').clientWidth"
+  Check 'Board: Spieler-Board passt auf 375 px' ([int]($sb.Split('/')[0]) -le 375 -and [int]($sb.Split('/')[1]) -le [int]($sb.Split('/')[2])) $sb
+  $sb6 = Js $bsp[0] "(() => { const kats = ['Brot','Schokolade','Erdkunde','Natur','Musik','Sonstiges mit langem Namen'].map((n, i) => ({ name: n, kacheln: [100, 200, 300].map((w, j) => ({ nr: i * 3 + j, wert: w, gespielt: j === 0, namen: j === 0 ? ['Çem Ünal'] : [] })) })); const g = SQ.boardGitter({ kategorien: kats }, null); document.getElementById('spielerBoard').appendChild(g); const r = document.documentElement.scrollWidth + '/' + g.clientWidth + '/' + g.scrollWidth; g.remove(); return r; })()"
+  Check 'Board: 6 Kategorien auf 375 px – Seite ohne Querscrollen, Board scrollt in sich' ([int]($sb6.Split('/')[0]) -le 375) $sb6
   # Buzzer-Kachel Brot 200: Bernd falsch (Abzug = 200), Anna richtig (+200)
   Kachel 4
   Check 'Board: Kachel öffnet Frage (Brot – 200)' (Wait-Js $bsp[1] "document.getElementById('frageNr').textContent.includes('Brot – 200') && !document.getElementById('buzzer').disabled" 10) (Js $bsp[1] "document.getElementById('frageNr').textContent")
   Check 'Board: Anzeige zeigt Kategorie und Wert' (Wait-Js $banz "document.getElementById('anzNr').textContent === 'Brot – 200' && document.getElementById('anzFrageText').textContent.includes('Krume') === false" 5) (Js $banz "document.getElementById('anzNr').textContent")
+  Check 'Board: Kachel offen -> Spieler sehen die Frage statt des Boards' (Wait-Js $bsp[0] "document.getElementById('spielerBoard').hidden && !document.getElementById('buzzerBereich').hidden" 5)
   Buzz $bsp[1]; Wait-Js $host1 "SQ.host.raum().buzzes.length === 1" 5 | Out-Null
   Js $host1 "SQ.host._test.falsch()" | Out-Null
   Wait-Js $bsp[0] "!document.getElementById('buzzer').disabled" 5 | Out-Null
@@ -386,6 +395,7 @@ try {
   Js $host1 "SQ.host._test.weiter()" | Out-Null
   Check 'Board: zurück zum Board, Kachel gespielt mit Namen' (Wait-Js $host1 "SQ.host.raum().phase === 'board' && document.querySelector('#frageInhalt .board-kachel[data-nr=""4""]').classList.contains('gespielt') && document.querySelector('#frageInhalt .board-kachel[data-nr=""4""]').textContent.includes('Anna')" 5)
   Check 'Board: Anzeige: Kachel grau, „Anna wählt die nächste Kachel“' (Wait-Js $banz "document.querySelector('#anzBoard .board-kachel[data-nr=""4""]').classList.contains('gespielt') && document.querySelector('.anz-board-hinweis').textContent.includes('Anna wählt')" 5)
+  Check 'Board: Spieler: Kachel grau mit Namen, „Anna wählt die nächste Kachel“' (Wait-Js $bsp[2] "!document.getElementById('spielerBoard').hidden && document.querySelector('#spielerBoard .board-kachel[data-nr=""4""]').classList.contains('gespielt') && document.querySelector('#spielerBoard .board-kachel[data-nr=""4""] .board-namen').textContent === 'Anna' && document.querySelector('#spielerBoard .board-hinweis').textContent.includes('Anna wählt')" 5)
   # Multiple Choice Schokolade 200: Anna und Cem richtig
   Kachel 3
   $ok = $true; foreach ($t in $bsp) { $ok = $ok -and (Wait-Js $t "document.querySelectorAll('.mc-knopf').length === 3" 10) }
@@ -404,6 +414,9 @@ try {
     Save-Shot $host1 (Join-Path $projekt 'screenshot-board-host.png')
     Wait-Js $banz "document.querySelectorAll('#anzBoard .board-kachel.gespielt').length === 2" 5 | Out-Null
     Save-Shot $banz (Join-Path $projekt 'screenshot-board-anzeige.png')
+    Wait-Js $bsp[0] "document.querySelectorAll('#spielerBoard .board-kachel.gespielt').length === 2" 5 | Out-Null
+    Send-Cdp $bsp[0] 'Page.bringToFront' @{} | Out-Null; Js $bsp[0] "document.getElementById('spielerBoard').scrollIntoView({ block: 'center' }), 1" | Out-Null; Start-Sleep -Milliseconds 300
+    Save-Shot $bsp[0] (Join-Path $projekt 'screenshot-board-spieler.png'); Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null
   }
   # Host auf Handybreite: keine waagrechte Seiten-Scrollbar, Board scrollt in sich
   Send-Cdp $host1 'Emulation.setDeviceMetricsOverride' @{ width = 375; height = 812; deviceScaleFactor = 2; mobile = $true } | Out-Null
@@ -424,7 +437,7 @@ try {
   Js $host1 "SQ.host._test.weiter()" | Out-Null
   $p = Punkte-Board
   Check 'Board: Antwort eintippen mit Kachelwert (Cem 500)' ($p -eq 'Anna=400, Bernd=-200, Çem Ünal=500') $p
-  Check 'Board: Hinweis „Çem Ünal wählt“ auf Anzeige und Handy' ((Wait-Js $banz "document.querySelector('.anz-board-hinweis').textContent.includes('Çem Ünal wählt')" 5) -and (Wait-Js $bsp[0] "document.getElementById('frageText').textContent.includes('Çem Ünal wählt')" 5))
+  Check 'Board: Hinweis „Çem Ünal wählt“ auf Anzeige und Handy' ((Wait-Js $banz "document.querySelector('.anz-board-hinweis').textContent.includes('Çem Ünal wählt')" 5) -and (Wait-Js $bsp[0] "document.querySelector('#spielerBoard .board-hinweis').textContent.includes('Çem Ünal wählt')" 5))
   # Rest ohne Antworten durchklicken -> nach der letzten Kachel Endstand
   foreach ($nr in @(0, 1, 2)) { Kachel $nr; Wait-Js $host1 "SQ.host.raum().phase === 'frage'" 5 | Out-Null; Js $host1 "SQ.host._test.weiter()" | Out-Null; Wait-Js $host1 "SQ.host.raum().phase === 'board'" 5 | Out-Null }
   Check 'Board: noch eine Kachel offen, noch kein Endstand' ((Js $host1 "SQ.host.raum().phase") -eq 'board')

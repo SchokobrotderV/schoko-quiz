@@ -379,4 +379,14 @@ button.board-kachel:hover, button.board-kachel:focus-visible { border-color: var
 .anz-board .board-kachel.gespielt .board-wert { font-size: clamp(1.4rem, 2.6vh, 2rem); }
 .anz-board .board-namen { font-size: 1.15rem; color: #9df0b5; }
 .anz-board-hinweis { font-size: 1.8rem; font-weight: 900; color: var(--gold); margin-bottom: 12px; animation: rein .25s ease-out; }
+/* Board auf dem Spieler-Handy: nur ansehen, kompakte Kacheln; bei vielen Kategorien scrollt das Board in sich */
+.spieler-board { padding: 12px; }
+.spieler-board .board-hinweis { margin-bottom: 10px; }
+.spieler-board .board { grid-template-columns: repeat(var(--spalten), minmax(68px, 1fr)); gap: 6px; }
+.spieler-board .board-kopf { min-height: 2.8em; padding: 6px 4px; font-size: .82rem; overflow-wrap: anywhere; }
+.spieler-board .board-kachel { min-height: 52px; padding: 4px; }
+.spieler-board .board-wert { font-size: 1.3rem; }
+.spieler-board .board-kachel.gespielt .board-wert { font-size: 1rem; }
+.spieler-board .board-namen { font-size: .72rem; }
+@media (min-width: 720px) { .spieler-board .board { gap: 8px; } .spieler-board .board-kachel { min-height: 64px; } .spieler-board .board-wert { font-size: 1.6rem; } .spieler-board .board-kopf { font-size: .95rem; } }
 .abzeichen:empty { display: none; }

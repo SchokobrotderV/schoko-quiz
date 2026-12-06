@@ -16,11 +16,11 @@ Alles läuft im Browser. Es gibt keinen eigenen Server: Die Mitspieler verbinden
 | --- | --- | --- |
 | ![Host](screenshot-eingabe-host.png) | ![Spieler](screenshot-eingabe-spieler.png) | ![Anzeige](screenshot-eingabe-anzeige.png) |
 
-Quiz-Board: Host-Ansicht und Anzeige (1920 × 1080)
+Quiz-Board: Host-Ansicht, Anzeige (1920 × 1080) und Spieler-Handy
 
-| Host | Anzeige |
-| --- | --- |
-| ![Board Host](screenshot-board-host.png) | ![Board Anzeige](screenshot-board-anzeige.png) |
+| Host | Anzeige | Spieler |
+| --- | --- | --- |
+| ![Board Host](screenshot-board-host.png) | ![Board Anzeige](screenshot-board-anzeige.png) | ![Board Spieler](screenshot-board-spieler.png) |
 
 ## Die drei Seiten
 
@@ -62,7 +62,7 @@ keine Handys – die Seite zeigt dazu einen Hinweis. Richtig rund wird es, sobal
   Zeilen mit Fehlern werden übersprungen und mit Zeilennummer angezeigt.
 - **JSON-Sicherung**: alle Quizze inkl. hochgeladener Bilder als Datei sichern und wieder einlesen.
 - **Quiz-Board** (Einstellung pro Quiz): Jede Frage bekommt eine Kategorie und einen Punktwert. Statt der Reihe nach
-  zeigen Host und Anzeige ein Board – Kategorien als Spalten, Punktwerte aufsteigend. Der Host klickt eine Kachel,
+  zeigen Host, Anzeige und die Handys der Spieler (nur ansehen) ein Board – Kategorien als Spalten, Punktwerte aufsteigend. Der Host klickt eine Kachel,
   die Frage läuft wie gewohnt (alle Fragetypen), eine richtige Antwort bringt den Punktwert der Kachel.
   Optional: „Abzug bei falscher Buzzer-Antwort = Punktwert der Kachel“ und der Hinweis „Wer richtig antwortet, wählt
   die nächste Kachel“. Gespielte Kacheln werden grau mit den Namen der Gewinner, per Klick lassen sie sich wieder

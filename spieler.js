@@ -190,7 +190,7 @@
     renderVerbindung();
     if (!z) {
       $("frageNr").textContent = ""; $("frageText").textContent = t("verbindeMitRaum", code);
-      $("frageBild").hidden = true; $("buzzerBereich").hidden = true; $("mcBereich").hidden = true; $("eingabeBereich").hidden = true; $("rueckmeldung").hidden = true; $("uhr").hidden = true;
+      $("frageBild").hidden = true; $("buzzerBereich").hidden = true; $("mcBereich").hidden = true; $("eingabeBereich").hidden = true; $("rueckmeldung").hidden = true; $("uhr").hidden = true; renderBoard(null);
       return;
     }
     var ich = z.du || {};
@@ -202,18 +202,33 @@
     $("frageNr").textContent = istFrage ? (frage.kategorie ? t("boardFrageKopf", frage.kategorie, frage.punkte) : t("frageVon", z.nr + 1, z.gesamt)) + " · " + (frage.typ === "mc" ? t("typMc") : frage.typ === "eingabe" ? t("typEingabe") : t("typBuzzer")) : (z.titel || "");
     if (z.phase === "lobby") $("frageText").textContent = t("lobbySpieler");
     else if (z.phase === "ende") $("frageText").textContent = t("endeSpieler");
-    else if (z.phase === "board") $("frageText").textContent = (z.board && z.board.waehler ? t("boardWaehlt", z.board.waehler) + " – " : "") + t("boardSpieler");
+    else if (z.phase === "board") $("frageText").textContent = t("boardSpieler");
     else $("frageText").textContent = frage ? frage.text : "";
     var bild = istFrage && frage.bild ? SQ.sichereBildUrl(frage.bild) : "";
     $("frageBild").hidden = !bild; if (bild && $("frageBild").getAttribute("src") !== bild) $("frageBild").src = bild;
     $("uhr").hidden = !(istFrage && mcDeadline && !z.aufgeloest);
     renderUhr();
 
+    renderBoard(z.phase === "board" && z.board ? z.board : null);
     renderBuzzer(istFrage && frage.typ === "buzzer");
     renderMc(istFrage && frage.typ === "mc");
     renderEingabe(istFrage && frage.typ === "eingabe");
     renderRueckmeldung(istFrage);
     renderRang();
+  }
+  // Quiz-Board nur ansehen (gleicher Zeichner wie Host und Anzeige, ohne Klick); nur neu aufbauen, wenn sich etwas ändert
+  var boardKey = "";
+  function renderBoard(board) {
+    var box = $("spielerBoard");
+    box.hidden = !board;
+    if (!board) { boardKey = ""; return; }
+    var key = JSON.stringify([board, SQ.sprache]);
+    if (key === boardKey) return;
+    boardKey = key;
+    SQ.leere(box);
+    box.setAttribute("aria-label", t("boardTitel"));
+    if (board.waehler) box.appendChild(h("p", { class: "board-hinweis", text: "👉 " + t("boardWaehlt", board.waehler) }));
+    box.appendChild(SQ.boardGitter(board, null));
   }
   function renderUhr() { if (!$("uhr").hidden && mcDeadline) $("uhr").textContent = Math.ceil(Math.max(0, mcDeadline - performance.now()) / 1000) + " s"; }
   setInterval(renderUhr, 250);
