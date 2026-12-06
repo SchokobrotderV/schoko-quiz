@@ -11,7 +11,8 @@ try {
   # ---------- Host ----------
   $host1 = Open-Tab $Basis 1400 1150
   Check 'Host-Seite lädt ohne Fehler' ((Js $host1 "__fehler.length") -eq 0) (Js $host1 "__fehler.join(' | ')")
-  Check 'PeerJS + QR-Bibliothek geladen' ((Js $host1 "typeof Peer === 'function' && typeof qrcode === 'function'") -eq $true)
+  Check 'Fuß zeigt Version (aus <meta name="sq-version">)' ((Js $host1 "document.querySelector('.fuss [data-version]').textContent === 'Version ' + SQ.version && SQ.version !== '?'") -eq $true) (Js $host1 "document.querySelector('.fuss [data-version]').textContent")
+  Check 'PeerJS + QR-Bibliothek geladen'((Js $host1 "typeof Peer === 'function' && typeof qrcode === 'function'") -eq $true)
   # ---------- CSV / JSON ----------
   $csv = Js $host1 @"
 (() => {

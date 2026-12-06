@@ -17,14 +17,30 @@
   };
   SQ.json = function (s, def) { try { var v = JSON.parse(s); return v === null || v === undefined ? def : v; } catch (e) { return def; } };
 
+  // ---------- Version (steht im <meta name="sq-version"> der Seite, gesetzt von werkzeuge\version.ps1) ----------
+  SQ.version = (function () { var m = document.querySelector('meta[name="sq-version"]'); return (m && m.getAttribute("content")) || "?"; })();
+
   // ---------- Sprache ----------
+  // Ersatz für einen fehlenden Text: Schlüssel ohne Vorsilbe in Wörter zerlegen ("einstBoardAbzug" -> "Board Abzug").
+  SQ.ersatzText = function (key) {
+    var s = String(key || "").replace(/^(btn|einst|err|anz|rm|bz|csv|tab)(?=[A-Z])/, "").replace(/([a-zäöüß0-9])([A-ZÄÖÜ])/g, "$1 $2").trim();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : "…";
+  };
   var sp = SQ.ls.get("sq-sprache", "");
   if (sp !== "de" && sp !== "en") sp = /^en\b/i.test(navigator.language || "") && !/^de/i.test(navigator.language || "") ? "en" : "de";
   SQ.sprache = sp;
   var spracheHoerer = [];
+  // Fehlt ein Text (z. B. alte texte.js aus dem Browser-Cache), nie den rohen Schlüssel zeigen:
+  // erst die andere Sprache, sonst eine Warnung in der Konsole und ein lesbarer Ersatz aus dem Schlüssel.
+  var gewarnt = {};
   SQ.t = function (key) {
     var e = (SQ.TEXTE || {})[key];
-    var s = e ? (SQ.sprache === "en" ? e[1] : e[0]) : key;
+    var nr = SQ.sprache === "en" ? 1 : 0;
+    var s = e && typeof e[nr] === "string" && e[nr] ? e[nr] : (e && typeof e[1 - nr] === "string" && e[1 - nr] ? e[1 - nr] : null);
+    if (s === null) {
+      if (!gewarnt[key]) { gewarnt[key] = true; try { console.warn("Schoko-Quiz: Text fehlt für „" + key + "“ (Version " + SQ.version + ")"); } catch (x) { } }
+      s = SQ.ersatzText(key);
+    }
     for (var i = 1; i < arguments.length; i++) s = s.split("{" + (i - 1) + "}").join(String(arguments[i]));
     return s;
   };
@@ -33,6 +49,7 @@
     document.querySelectorAll("[data-i18n]").forEach(function (el) { el.textContent = SQ.t(el.getAttribute("data-i18n")); });
     document.querySelectorAll("[data-i18n-ph]").forEach(function (el) { el.setAttribute("placeholder", SQ.t(el.getAttribute("data-i18n-ph"))); });
     document.querySelectorAll("[data-i18n-title]").forEach(function (el) { el.setAttribute("title", SQ.t(el.getAttribute("data-i18n-title"))); el.setAttribute("aria-label", SQ.t(el.getAttribute("data-i18n-title"))); });
+    document.querySelectorAll("[data-version]").forEach(function (el) { el.textContent = SQ.t("versionHinweis", SQ.version); });
     document.querySelectorAll("[data-sprache]").forEach(function (b) { b.classList.toggle("aktiv", b.getAttribute("data-sprache") === SQ.sprache); b.setAttribute("aria-pressed", b.getAttribute("data-sprache") === SQ.sprache); });
     spracheHoerer.forEach(function (f) { f(); });
   };

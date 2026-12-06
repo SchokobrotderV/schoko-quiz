@@ -130,6 +130,9 @@ input[type="number"].zahl-eingabe { width: 5em; padding: 6px 8px; }
 .abzeichen.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
 .abzeichen.mc { background: var(--info-bg); color: var(--info); border-color: transparent; }
 .fuss { max-width: 1400px; margin: 0 auto; padding: 8px 16px 30px; color: var(--leise); font-size: .8rem; }
+.fuss .version { white-space: nowrap; opacity: .8; }
+.fuss .version::before { content: " · "; }
+.fuss.mitte .version::before { content: none; }
 .schritte li { margin-bottom: 6px; }
 .option-buchstabe { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 6px; color: #fff; font-weight: 800; flex: 0 0 auto; }
 .b0 .option-buchstabe, .option-buchstabe.b0 { background: var(--opt0); } .option-buchstabe.b1 { background: var(--opt1); } .option-buchstabe.b2 { background: var(--opt2); }

@@ -101,7 +101,34 @@ Browserdaten löscht – deshalb ab und zu „Alle sichern“.
   verschiedenen Netzen sind noch nicht getestet.
 - PeerJS und die QR-Bibliothek kommen von CDNs (jsdelivr, cdnjs, Version fest, mit Prüfsumme).
 
+## Version und Browser-Cache
+
+GitHub Pages lässt Browser Dateien 10 Minuten zwischenspeichern. Damit nach einem Update nie alte und neue Dateien
+gemischt werden, hängt hinter jeder lokalen Skript-, Stylesheet- und Bild-Adresse in `index.html`, `spielen.html` und
+`anzeige.html` eine Version (`texte.js?v=2026-12-06`). Neue Version = neue Adressen = der Browser lädt alles frisch.
+Die Version steht außerdem in `<meta name="sq-version">` und unten auf der Host- und Spielerseite („Version 2026-12-06“),
+so sieht man, welchen Stand ein Browser hat.
+
+**Vor jedem Release** (nach den Änderungen, vor dem Commit):
+
+```
+powershell -ExecutionPolicy Bypass -File werkzeuge\version.ps1
+```
+
+Das setzt überall das heutige Datum (zweites Release am selben Tag: `2026-12-06-2` usw.).
+Mit `-Commit` wird es Datum + kurzer Commit-Hash, mit `-Version 1.4` eine eigene Bezeichnung.
+Neue Skripte oder Bilder in den HTML-Seiten bekommen die Version beim nächsten Aufruf automatisch.
+
+Fehlt trotzdem einmal ein Text (z. B. alte `texte.js`), zeigt die Seite nie den rohen Schlüssel: Es kommt der Text der
+anderen Sprache, sonst ein lesbarer Ersatz und eine Warnung in der Browser-Konsole.
+
 ## Tests
+
+`werkzeuge\test\test-texte.ps1` (ohne Server und Internet) prüft, dass jeder Text aus `t("…")` und `data-i18n…` in
+`texte.js` auf Deutsch und Englisch steht, dass `t()` bei fehlenden Texten richtig ausweicht und dass alle Seiten
+dieselbe `?v=`-Version tragen:
+`powershell -ExecutionPolicy Bypass -File werkzeuge\test\test-texte.ps1`
+
 
 `werkzeuge\test\test-ablauf.ps1` startet Headless-Chrome mit Host, 3 Spielern und Anzeige (echte Verbindungen über
 den Vermittler) und prüft Beitreten, Buzzer-Reihenfolge, Richtig/Falsch/Sperre, die Reihe nach „Falsch“ (an und aus), Multiple Choice, Antwort eintippen, Quiz-Board, Bildfrage,

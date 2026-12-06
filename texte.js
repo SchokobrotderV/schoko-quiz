@@ -51,6 +51,7 @@ window.SQ.TEXTE = {
   soGeht4: ["Frage starten, wer zuerst buzzert ist dran. Du klickst Richtig oder Falsch, die Punkte zählen automatisch.", "Start a question; whoever buzzes first answers. You click Correct or Wrong, points are counted automatically."],
   datenschutzHost: ["Deine Quizze bleiben hier im Browser gespeichert. Mitspieler verbinden sich direkt mit deinem Browser (Peer-to-Peer); gespeichert werden nur die Namen für die Dauer des Raums. Lass diesen Tab während des Quiz offen.", "Your quizzes stay stored in this browser. Players connect directly to your browser (peer-to-peer); only names are kept for the duration of the room. Keep this tab open during the quiz."],
   fussText: ["Schoko-Quiz von SchokobrotderV · läuft komplett im Browser, Verbindung direkt zwischen den Geräten (WebRTC über PeerJS).", "Schoko Quiz by SchokobrotderV · runs entirely in the browser, devices connect directly (WebRTC via PeerJS)."],
+  versionHinweis: ["Version {0}", "Version {0}"],
   // Editor
   neuesQuizTitel: ["Neues Quiz", "New quiz"],
   editorLeer: ["Kein Quiz geöffnet. Wähle in „Meine Quizze“ eins zum Bearbeiten.", "No quiz open. Pick one under “My quizzes” to edit."],
