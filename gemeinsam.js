@@ -191,7 +191,8 @@
     buzz: function () { ton([{ f: 220, f2: 180, s: 0, d: 0.35, typ: "sawtooth", v: 0.22 }, { f: 330, s: 0, d: 0.35, typ: "square", v: 0.08 }]); },
     richtig: function () { ton([{ f: 660, s: 0, d: 0.12, typ: "triangle" }, { f: 880, s: 0.12, d: 0.22, typ: "triangle" }]); },
     falsch: function () { ton([{ f: 200, s: 0, d: 0.18, typ: "square", v: 0.12 }, { f: 150, s: 0.18, d: 0.3, typ: "square", v: 0.12 }]); },
-    klick: function () { ton([{ f: 520, s: 0, d: 0.05, typ: "triangle", v: 0.1 }]); }
+    klick: function () { ton([{ f: 520, s: 0, d: 0.05, typ: "triangle", v: 0.1 }]); },
+    zeitUm: function () { ton([{ f: 880, s: 0, d: 0.12, typ: "square", v: 0.1 }, { f: 880, s: 0.2, d: 0.12, typ: "square", v: 0.1 }, { f: 440, s: 0.4, d: 0.6, typ: "sawtooth", v: 0.14 }]); }
   };
   SQ.vibriere = function (ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { } };
 

@@ -22,12 +22,18 @@ Quiz-Board: Host-Ansicht, Anzeige (1920 × 1080) und Spieler-Handy
 | --- | --- | --- |
 | ![Board Host](screenshot-board-host.png) | ![Board Anzeige](screenshot-board-anzeige.png) | ![Board Spieler](screenshot-board-spieler.png) |
 
+Timer vom Host, Multiple Choice mit „Antwort abgeben“, geteilte Plätze, Board-Einstellungen im Raum
+
+| Host: Timer | Spieler: Auswahl | Anzeige: Platz 1, 1, 3 | Host: Board-Einstellungen |
+| --- | --- | --- | --- |
+| ![Timer](screenshot-timer-host.png) | ![Auswahl](screenshot-mc-spieler.png) | ![Rang](screenshot-rang-anzeige.png) | ![Board-Einstellungen](screenshot-board-einstellungen.png) |
+
 ## Die drei Seiten
 
 | Datei | Für wen | Was |
 | --- | --- | --- |
 | `index.html` | Host (du) | Quizze anlegen/bearbeiten, CSV/JSON importieren, Raum starten und moderieren |
-| `spielen.html?raum=CODE` | Mitspieler | Name eingeben, großer Buzzer (auch Leertaste), Multiple Choice antippen |
+| `spielen.html?raum=CODE` | Mitspieler | Name eingeben, großer Buzzer (auch Leertaste), Multiple Choice auswählen und abgeben |
 | `anzeige.html?raum=CODE&transparent=1` | OBS-Browserquelle | Frage, wer gebuzzert hat, Punktestand; in der Lobby großer QR-Code |
 
 Optionen für die Anzeige: `transparent=1` (durchsichtiger Hintergrund), `punkte=0` (ohne Punktestand),
@@ -44,7 +50,7 @@ Ablauf:
 1. „Beispiel-Quiz anlegen“ → „Raum starten“.
 2. Weitere Tabs öffnen: den Spieler-Link 2–3 Mal (jeder Tab ist ein eigener Spieler) und den Anzeige-Link.
    Oder mit dem Handy den QR-Code scannen.
-3. „Quiz starten“, buzzern, im Host-Tab „Richtig“/„Falsch“ klicken (oder Tasten R/F/N/A/B).
+3. „Quiz starten“, buzzern, im Host-Tab „Richtig“/„Falsch“ klicken (oder Tasten R/F/N/A/B, T = Timer).
 
 Nur `index.html` per Doppelklick öffnen (file://) geht auch, dann können aber nur Tabs auf demselben PC mitspielen,
 keine Handys – die Seite zeigt dazu einen Hinweis. Richtig rund wird es, sobald die Seite online ist (GitHub Pages).
@@ -52,9 +58,10 @@ keine Handys – die Seite zeigt dazu einen Hinweis. Richtig rund wird es, sobal
 ## Fragen hochladen
 
 - **Editor** im Browser: Buzzer-Fragen (freie Antwort, du entscheidest) und Multiple Choice (2–6 Antworten,
-  automatische Wertung, optionales Zeitlimit), **Antwort eintippen** (alle tippen ihre Antwort am Handy/PC ein und
+  automatische Wertung beim Auflösen; Antippen wählt nur aus, erst „Antwort abgeben“ zählt, bis zum Schluss änderbar),
+  **Antwort eintippen** (alle tippen ihre Antwort am Handy/PC ein und
   können sie bis zum Schluss ändern; du siehst alle Antworten mit Hinweis „passt“ – Groß/klein, Leerzeichen und
-  ä/ae, ö/oe, ü/ue, ß/ss sind egal –, markierst richtig/falsch und bestätigst; optionales Zeitlimit),
+  ä/ae, ö/oe, ü/ue, ß/ss sind egal –, markierst richtig/falsch und bestätigst),
   Punkte pro Frage, Bild per Link oder Upload (wird automatisch auf höchstens ca. 340 KB verkleinert).
 - **CSV aus Excel**: Vorlage herunterladen, ausfüllen, speichern. Semikolon oder Tab als Trennzeichen,
   UTF-8 oder normales Excel-CSV (Umlaute gehen in beiden Fällen). Spalten:
@@ -64,9 +71,21 @@ keine Handys – die Seite zeigt dazu einen Hinweis. Richtig rund wird es, sobal
 - **Quiz-Board** (Einstellung pro Quiz): Jede Frage bekommt eine Kategorie und einen Punktwert. Statt der Reihe nach
   zeigen Host, Anzeige und die Handys der Spieler (nur ansehen) ein Board – Kategorien als Spalten, Punktwerte aufsteigend. Der Host klickt eine Kachel,
   die Frage läuft wie gewohnt (alle Fragetypen), eine richtige Antwort bringt den Punktwert der Kachel.
-  Optional: „Abzug bei falscher Buzzer-Antwort = Punktwert der Kachel“ und der Hinweis „Wer richtig antwortet, wählt
-  die nächste Kachel“. Gespielte Kacheln werden grau mit den Namen der Gewinner, per Klick lassen sie sich wieder
+  Optional: „Abzug bei falscher Buzzer-Antwort = Punktwert der Kachel“, dazu „Abzug auch bei Auswahl- und
+  Eintipp-Fragen“ (wer eine falsche Antwort abgibt, verliert den Kachelwert; wer nichts abgibt, verliert nichts) und der
+  Hinweis „Wer richtig antwortet, wählt die nächste Kachel“. Diese Optionen lassen sich auch im laufenden Raum unter
+  „Einstellungen“ umschalten; dort steht bei „Punkte für richtig“ dann „Punktwert der Kachel“ statt einer Zahl.
+  Gespielte Kacheln werden grau mit den Namen der Gewinner, per Klick lassen sie sich wieder
   öffnen; sind alle gespielt, kommt der Endstand. In der CSV gibt es dafür die Spalte `Kategorie` (Punktwert = `Punkte`).
+- **Timer:** Kein Timer startet von selbst. Während einer Frage startet der Host einen Countdown (10, 15, 20 oder
+  30 s, Taste T = zuletzt gewählte Dauer bzw. Stopp). Er läuft groß auf den Handys und der Anzeige, am Ende gibt es
+  einen Ton. Dann ist die Abgabe bei Multiple Choice und „Antwort eintippen“ geschlossen (nur abgegebene Antworten
+  zählen) und der Buzzer gesperrt („Zeit abgelaufen“); gewertet und aufgelöst wird wie gewohnt vom Host.
+  „Stopp“ bricht ab bzw. setzt „Zeit abgelaufen“ zurück. Das Zeitlimit einer Frage (Spalte `Zeit`) startet nur, wenn
+  im Quiz „Zeitlimit aus der Frage automatisch starten“ an ist (Standard: aus).
+- **Rangliste:** erst Punkte, dann Zahl der richtig beantworteten Fragen. Ist beides gleich, teilen sich Spieler den
+  Platz und der nächste wird übersprungen (1, 1, 3). Gilt für Host, Handys und Anzeige; die richtigen Antworten
+  bleiben wie die Punkte beim Neuladen erhalten.
 
 Quizze werden im Browser des Hosts gespeichert (IndexedDB, notfalls localStorage). Sie sind weg, wenn man die
 Browserdaten löscht – deshalb ab und zu „Alle sichern“.
@@ -131,7 +150,7 @@ dieselbe `?v=`-Version tragen:
 
 
 `werkzeuge\test\test-ablauf.ps1` startet Headless-Chrome mit Host, 3 Spielern und Anzeige (echte Verbindungen über
-den Vermittler) und prüft Beitreten, Buzzer-Reihenfolge, Richtig/Falsch/Sperre, die Reihe nach „Falsch“ (an und aus), Multiple Choice, Antwort eintippen, Quiz-Board, Bildfrage,
+den Vermittler) und prüft Beitreten, Buzzer-Reihenfolge, Richtig/Falsch/Sperre, die Reihe nach „Falsch“ (an und aus), Multiple Choice, Antwort eintippen, Quiz-Board (mit Abzug und Raum-Einstellungen), Timer, „Antwort abgeben“, Rangliste mit Gleichstand, Bildfrage,
 Neuladen von Spieler und Host, Rauswerfen, Raum schließen, falschen Code sowie CSV/JSON-Import.
 Vorher den Server starten: `powershell -File werkzeuge\server.ps1 -Port 8765`, dann
 `powershell -ExecutionPolicy Bypass -File werkzeuge\test\test-ablauf.ps1 [-Bilder]` (`-Bilder` erzeugt die Screenshots).

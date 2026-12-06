@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SchokobrotderV's Schoko-Quiz</title>
 <meta name="theme-color" content="#3b2214">
-<meta name="sq-version" content="2026-12-06">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png?v=2026-12-06">
-<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png?v=2026-12-06">
-<link rel="stylesheet" href="style.css?v=2026-12-06">
+<meta name="sq-version" content="2026-12-06-2">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png?v=2026-12-06-2">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png?v=2026-12-06-2">
+<link rel="stylesheet" href="style.css?v=2026-12-06-2">
 </head>
 <body class="host-seite">
 <header class="kopf">
   <div class="kopf-inner">
     <div class="kopf-zeile">
       <div class="marke">
-        <img class="avatar" src="assets/brand/avatar.jpg?v=2026-12-06" alt="Schokobrot" width="72" height="72">
+        <img class="avatar" src="assets/brand/avatar.jpg?v=2026-12-06-2" alt="Schokobrot" width="72" height="72">
         <h1><span class="marke-name">SchokobrotderV's</span> <span data-i18n="titel">Schoko-Quiz</span></h1>
       </div>
       <div class="kopf-schalter">
@@ -120,12 +120,17 @@
         <div class="karte">
           <h3 class="ohne-abstand" data-i18n="raumEinstellungen">Einstellungen</h3>
           <div class="einstellungen-stapel">
-            <label class="zeile-label"><span data-i18n="einstPlus">Punkte für richtig</span> <input id="einstPlus" class="zahl-eingabe" type="number" step="1"></label>
-            <label class="zeile-label"><span data-i18n="einstMinus">Abzug für falsch (Buzzer)</span> <input id="einstMinus" class="zahl-eingabe" type="number" step="1" min="0"></label>
+            <label class="zeile-label"><span data-i18n="einstPlus">Punkte für richtig</span> <input id="einstPlus" class="zahl-eingabe" type="number" step="1"> <span id="einstPlusBoard" class="klein board-wert-hinweis" hidden>= Punktwert der Kachel</span></label>
+            <label class="zeile-label"><span data-i18n="einstMinus">Abzug für falsch (Buzzer)</span> <input id="einstMinus" class="zahl-eingabe" type="number" step="1" min="0"> <span id="einstMinusBoard" class="klein board-wert-hinweis" data-i18n="einstMinusBoard" hidden>= Punktwert der Kachel</span></label>
             <label class="haken"><input id="einstSperre" type="checkbox"> <span data-i18n="einstSperre">Wer falsch antwortet, ist für diese Frage gesperrt</span></label>
             <label class="haken"><input id="einstReihe" type="checkbox"> <span data-i18n="einstReihe">Nach falscher Antwort kommt der Nächste in der Reihe dran</span></label>
             <label class="haken"><input id="einstFreigabe" type="checkbox"> <span data-i18n="einstFreigabe">Buzzer bei neuer Frage sofort freigeben</span></label>
             <label class="haken"><input id="einstAuto" type="checkbox"> <span data-i18n="einstAuto">Bei „Richtig“ Antwort automatisch auflösen</span></label>
+            <div id="raumBoardEinst" class="board-einstellungen einstellungen-stapel" hidden>
+              <label class="haken"><input id="raumBoardAbzug" type="checkbox"> <span data-i18n="einstBoardAbzug">Board: Abzug bei falscher Buzzer-Antwort = Punktwert der Kachel</span></label>
+              <label class="haken"><input id="raumBoardAbzugAlle" type="checkbox"> <span data-i18n="einstBoardAbzugAlle">Board: Abzug auch bei Auswahl- und Eintipp-Fragen</span></label>
+              <label class="haken"><input id="raumBoardWaehler" type="checkbox"> <span data-i18n="einstBoardWaehler">Board: Wer richtig antwortet, wählt die nächste Kachel</span></label>
+            </div>
             <label class="haken"><input id="raumGesperrt" type="checkbox"> <span data-i18n="raumSperren">Raum sperren (keine neuen Mitspieler)</span></label>
             <label class="haken"><input id="hostTon" type="checkbox"> <span data-i18n="tonAn">Ton</span></label>
           </div>
@@ -159,6 +164,15 @@
             <button id="btnWeiter" class="knopf gross-knopf" type="button" data-i18n="btnWeiter">Nächste Frage ▶</button>
             <button id="btnEnde" class="knopf leise" type="button" data-i18n="btnEnde">Quiz beenden</button>
           </div>
+          <div id="timerLeiste" class="timer-leiste" hidden>
+            <span class="klein" data-i18n="timerLabel">Timer (Taste T):</span>
+            <button class="knopf leise timer-knopf" type="button" data-sek="10">10 s</button>
+            <button class="knopf leise timer-knopf" type="button" data-sek="15">15 s</button>
+            <button class="knopf leise timer-knopf" type="button" data-sek="20">20 s</button>
+            <button class="knopf leise timer-knopf" type="button" data-sek="30">30 s</button>
+            <button id="timerStopp" class="knopf leise" type="button" data-i18n="btnTimerStopp">Stopp</button>
+            <span id="timerStand" class="timer-stand" aria-live="polite"></span>
+          </div>
           <p class="hinweis klein" data-i18n="tastenHinweis">Tasten: R = richtig, F = falsch, N = nächste Frage, A = auflösen, B = Buzzer zurücksetzen.</p>
         </div>
       </div>
@@ -179,16 +193,16 @@
 
 <footer class="fuss">
   <span data-i18n="fussText">Schoko-Quiz von SchokobrotderV · läuft komplett im Browser, Verbindung direkt zwischen den Geräten (WebRTC über PeerJS).</span>
-  <span class="version" data-version>Version 2026-12-06</span>
+  <span class="version" data-version>Version 2026-12-06-2</span>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
-<script src="config.js?v=2026-12-06"></script>
-<script src="texte.js?v=2026-12-06"></script>
-<script src="gemeinsam.js?v=2026-12-06"></script>
-<script src="speicher.js?v=2026-12-06"></script>
-<script src="editor.js?v=2026-12-06"></script>
-<script src="host.js?v=2026-12-06"></script>
+<script src="config.js?v=2026-12-06-2"></script>
+<script src="texte.js?v=2026-12-06-2"></script>
+<script src="gemeinsam.js?v=2026-12-06-2"></script>
+<script src="speicher.js?v=2026-12-06-2"></script>
+<script src="editor.js?v=2026-12-06-2"></script>
+<script src="host.js?v=2026-12-06-2"></script>
 </body>
 </html>

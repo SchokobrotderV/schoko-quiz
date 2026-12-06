@@ -7,7 +7,7 @@
   var name = "", token = "", meineId = "";
   var verb = null, z = null, frage = null, verbunden = false;
   var gedruecktRunde = null, mcDeadline = null, mcFrageNr = null, ping = null;
-  var vorher = { erster: null, urteil: null, aufgeloest: false };
+  var vorher = { erster: null, urteil: null, aufgeloest: false, zeitUm: undefined }; // zeitUm undefined = noch kein Stand
 
   function tokenKey() { return "sq-spieler-" + code; }
   function merke() { SQ.ss.set(tokenKey(), JSON.stringify({ name: name, token: token })); }
@@ -99,7 +99,9 @@
       gedruecktRunde = null;
     }
     z = d;
-    if (d.mc && d.mc.restMs !== null && d.mc.restMs !== undefined) mcDeadline = performance.now() + d.mc.restMs; else mcDeadline = null;
+    // Timer (vom Host gestartet, für alle Fragetypen); ältere Hosts schicken nur mc.restMs
+    var rest = d.timer ? d.timer.restMs : (d.mc ? d.mc.restMs : null);
+    mcDeadline = rest !== null && rest !== undefined ? performance.now() + rest : null;
     // Ereignisse für Ton/Vibration
     var erster = d.buzzes && d.buzzes[0] ? d.buzzes[0].id + ":" + d.runde : null;
     if (erster && erster !== vorher.erster) {
@@ -114,7 +116,9 @@
     if (d.aufgeloest && !vorher.aufgeloest && frage && frage.typ === "eingabe" && d.du && d.du.eingabe) {
       if (d.du.eingabeRichtig) { SQ.ton.richtig(); SQ.vibriere(120); } else SQ.ton.falsch();
     }
-    vorher = { erster: erster, urteil: urteil, aufgeloest: d.aufgeloest };
+    var zeitUm = d.zeitUm ? d.nr + ":" + d.runde : null;
+    if (zeitUm && zeitUm !== vorher.zeitUm && vorher.zeitUm !== undefined) { SQ.ton.zeitUm(); SQ.vibriere([60, 60, 60]); }
+    vorher = { erster: erster, urteil: urteil, aufgeloest: d.aufgeloest, zeitUm: zeitUm };
     render();
   }
 
@@ -143,12 +147,30 @@
     if (!e.repeat) drueckeBuzzer();
   });
 
+  // Multiple Choice: Antippen wählt nur aus (markiert), „Antwort abgeben“ schickt die Auswahl an den Host.
+  // Bis die Zeit um ist oder aufgelöst wird, darf man umwählen und neu abgeben (wie bei „Antwort eintippen“).
+  // Eine Auswahl, die nicht abgegeben wurde, zählt nicht.
+  var mcAuswahl = { key: "", wahl: null };
+  function mcKey() { return z ? z.nr + ":" + z.runde : ""; }
+  function kannMcWaehlen() { return !!(z && frage && frage.typ === "mc" && z.phase === "frage" && !z.aufgeloest && !z.zeitUm && !(mcDeadline && performance.now() > mcDeadline)); }
+  function aktuelleAuswahl() {
+    if (mcAuswahl.key === mcKey() && mcAuswahl.wahl !== null) return mcAuswahl.wahl;
+    var w = z && z.du ? z.du.wahl : null;
+    return w === undefined ? null : w;
+  }
   function waehle(i) {
-    if (!z || !frage || frage.typ !== "mc" || z.aufgeloest || (z.du && z.du.wahl !== null)) return;
-    if (mcDeadline && performance.now() > mcDeadline) return;
-    if (verb.sende({ t: "antwort", nr: z.nr, wahl: i })) {
-      SQ.vibriere(40); SQ.ton.klick();
-      z.du = z.du || {}; z.du.wahl = i; mcFrageNr = z.nr; // sofort zeigen, der Host bestätigt
+    if (!kannMcWaehlen()) return;
+    mcAuswahl = { key: mcKey(), wahl: i };
+    SQ.vibriere(15); SQ.ton.klick();
+    render();
+  }
+  function mcAbgeben() {
+    if (!kannMcWaehlen()) return;
+    var w = aktuelleAuswahl(), ab = z.du ? z.du.wahl : null;
+    if (w === null || w === ab) return;
+    if (verb.sende({ t: "antwort", nr: z.nr, wahl: w })) {
+      SQ.vibriere(40);
+      z.du = z.du || {}; z.du.wahl = w; mcFrageNr = z.nr; // sofort zeigen, der Host bestätigt
       render();
     }
   }
@@ -194,8 +216,8 @@
       return;
     }
     var ich = z.du || {};
-    var rang = z.spieler.findIndex(function (s) { return s.id === meineId; });
-    $("ichPunkte").textContent = t("punkteKurz", ich.punkte !== undefined ? ich.punkte : 0) + (rang >= 0 ? " · " + t("platzKurz", rang + 1) : "");
+    var rang = z.spieler.find(function (s) { return s.id === meineId; });
+    $("ichPunkte").textContent = t("punkteKurz", ich.punkte !== undefined ? ich.punkte : 0) + (rang ? " · " + t("platzKurz", rang.platz || (z.spieler.indexOf(rang) + 1)) : "");
 
     // Frage
     var istFrage = z.phase === "frage" && frage;
@@ -206,7 +228,8 @@
     else $("frageText").textContent = frage ? frage.text : "";
     var bild = istFrage && frage.bild ? SQ.sichereBildUrl(frage.bild) : "";
     $("frageBild").hidden = !bild; if (bild && $("frageBild").getAttribute("src") !== bild) $("frageBild").src = bild;
-    $("uhr").hidden = !(istFrage && mcDeadline && !z.aufgeloest);
+    $("uhr").hidden = !(istFrage && (mcDeadline || z.zeitUm) && !z.aufgeloest);
+    $("uhr").classList.toggle("aus", !!z.zeitUm);
     renderUhr();
 
     renderBoard(z.phase === "board" && z.board ? z.board : null);
@@ -230,7 +253,13 @@
     if (board.waehler) box.appendChild(h("p", { class: "board-hinweis", text: "👉 " + t("boardWaehlt", board.waehler) }));
     box.appendChild(SQ.boardGitter(board, null));
   }
-  function renderUhr() { if (!$("uhr").hidden && mcDeadline) $("uhr").textContent = Math.ceil(Math.max(0, mcDeadline - performance.now()) / 1000) + " s"; }
+  function renderUhr() {
+    var u = $("uhr"); if (u.hidden) return;
+    if (z && z.zeitUm) { u.textContent = "⏰ " + t("zeitAbgelaufen"); return; }
+    if (!mcDeadline) return;
+    var s = Math.ceil(Math.max(0, mcDeadline - performance.now()) / 1000);
+    u.textContent = s + " s"; u.classList.toggle("knapp", s <= 5);
+  }
   setInterval(renderUhr, 250);
 
   function renderBuzzer(an) {
@@ -243,6 +272,7 @@
     else if (pos === 0) { zustand = "erster"; txt = t("bzDuDran"); unter = t("bzDuDranUnter"); }
     else if (pos > 0) { zustand = "spaet"; txt = t("bzPlatz", pos + 1); unter = "+" + z.buzzes[pos].ms + " ms · " + t("bzIstDran", z.buzzes[0].name); }
     else if (ich.gesperrt) { zustand = "gesperrt"; txt = t("bzGesperrt"); unter = t("bzGesperrtUnter"); }
+    else if (z.zeitUm && !z.buzzerFrei) { zustand = "aus"; txt = t("bzZeitUm"); }
     else if (gedruecktRunde === z.runde) { zustand = "gedrueckt"; txt = t("bzGedrueckt"); }
     else if (z.buzzerFrei && z.buzzes.length) { zustand = "andere"; txt = t("bzIstDran", z.buzzes[0].name); unter = t("bzTrotzdem"); }
     else if (z.buzzerFrei) { zustand = "bereit"; txt = "BUZZ!"; unter = verbunden ? "" : t("offline"); }
@@ -258,16 +288,23 @@
     box.hidden = !an;
     if (!an) return;
     var ich = z.du || {}, wahl = ich.wahl !== null && ich.wahl !== undefined ? ich.wahl : null;
-    var abgelaufen = mcDeadline && performance.now() > mcDeadline;
+    var geht = kannMcWaehlen(), auswahl = geht ? aktuelleAuswahl() : null;
     SQ.leere(box);
     frage.optionen.forEach(function (o, i) {
       var kl = "mc-knopf b" + i;
       if (wahl === i) kl += " gewaehlt";
+      if (auswahl === i && auswahl !== wahl) kl += " ausgewaehlt";
       if (z.aufgeloest && z.loesung) { if (i === z.loesung.richtig) kl += " richtig"; else if (wahl === i) kl += " falsch"; }
-      box.appendChild(h("button", { type: "button", class: kl, disabled: wahl !== null || z.aufgeloest || abgelaufen, onclick: function () { waehle(i); } },
+      box.appendChild(h("button", { type: "button", class: kl, disabled: !geht, "aria-pressed": auswahl === i ? "true" : "false", onclick: function () { waehle(i); } },
         h("span", { class: "option-buchstabe b" + i, text: "ABCDEF"[i] }), h("span", { class: "mc-text", text: o }),
+        wahl === i && !z.aufgeloest ? h("span", { class: "mc-haken", text: "✓" }) : null,
         z.aufgeloest && z.loesung && z.loesung.verteilung ? h("span", { class: "mc-zahl", text: z.loesung.verteilung[i] }) : null));
     });
+    if (geht) {
+      var offen = auswahl !== null && auswahl !== wahl;
+      box.appendChild(h("button", { type: "button", id: "mcAbgeben", class: "knopf gross-knopf voll mc-abgeben" + (offen ? " offen" : ""), disabled: !offen, onclick: mcAbgeben,
+        text: offen ? (wahl === null ? t("btnMcAbgeben") : t("btnMcAendern")) : (wahl === null ? t("btnMcAbgeben") : t("btnMcAbgegeben")) }));
+    }
   }
 
   function renderRueckmeldung(istFrage) {
@@ -278,19 +315,24 @@
         if (u.id === meineId) { text = u.richtig ? t("rmRichtig", u.punkte) : t("rmFalsch", u.punkte); art = u.richtig ? "gut" : "schlecht"; }
         else { text = u.richtig ? t("rmAndererRichtig", u.name) : t("rmAndererFalsch", u.name); }
       }
+      if (frage.typ === "buzzer" && z.zeitUm && !z.aufgeloest) { text = (text ? text + " · " : "") + t("zeitAbgelaufen"); if (!art) art = "warn"; }
       if (frage.typ === "mc") {
         if (z.aufgeloest && z.loesung) {
           if (ich.wahl === null || ich.wahl === undefined) text = t("rmKeineAntwort");
           else if (ich.wahl === z.loesung.richtig) { text = t("rmRichtig", frage.punkte); art = "gut"; }
-          else { text = t("rmMcFalsch"); art = "schlecht"; }
-        } else if (ich.wahl !== null && ich.wahl !== undefined) text = t("rmAbgegeben");
-        else if (mcDeadline && performance.now() > mcDeadline) text = t("rmZeitUm");
+          else { text = z.loesung.abzug ? t("rmFalschAbzug", -z.loesung.abzug) : t("rmMcFalsch"); art = "schlecht"; }
+        } else if (z.zeitUm || (mcDeadline && performance.now() > mcDeadline)) text = (ich.wahl !== null && ich.wahl !== undefined ? t("rmAbgegeben") : t("rmZeitUm"));
+        else {
+          var aw = aktuelleAuswahl();
+          if (aw !== null && aw !== ich.wahl) { text = t("rmMcAuswahl", "ABCDEF"[aw]); art = "warn"; }
+          else if (ich.wahl !== null && ich.wahl !== undefined) text = t("rmMcAbgegeben", "ABCDEF"[ich.wahl]);
+        }
       }
       if (frage.typ === "eingabe") {
         if (z.aufgeloest && z.loesung) {
           if (!ich.eingabe) text = t("rmKeineAntwort");
           else if (ich.eingabeRichtig) { text = t("rmRichtig", frage.punkte) + " · " + t("rmEingabeDeine", ich.eingabe); art = "gut"; }
-          else { text = t("rmMcFalsch") + " · " + t("rmEingabeDeine", ich.eingabe); art = "schlecht"; }
+          else { text = (z.loesung.abzug ? t("rmFalschAbzug", -z.loesung.abzug) : t("rmMcFalsch")) + " · " + t("rmEingabeDeine", ich.eingabe); art = "schlecht"; }
         } else if (z.eingabeZu || (mcDeadline && performance.now() > mcDeadline)) text = (ich.eingabe ? t("rmEingabeDeine", ich.eingabe) + " · " : "") + t("rmEingabeZu");
         else if (ich.eingabe) text = t("rmEingabeAbgegeben", ich.eingabe);
       }
@@ -307,7 +349,8 @@
     if (eigen >= zeige.length) ol.appendChild(zeile(liste[eigen], eigen));
     if (!liste.length) ol.appendChild(h("li", { class: "leer-text", text: t("keineSpieler") }));
     function zeile(s, i) {
-      return h("li", { class: (s.id === meineId ? "ich" : "") + (s.online ? "" : " offline"), value: String(i + 1) },
+      // gleicher Platz bei gleichen Punkten und gleich vielen richtigen Antworten (1, 2, 2, 4)
+      return h("li", { class: (s.id === meineId ? "ich" : "") + (s.online ? "" : " offline"), value: String(s.platz || i + 1) },
         h("span", { class: "rang-name", text: s.name }), h("span", { class: "rang-punkte", text: s.punkte }));
     }
   }

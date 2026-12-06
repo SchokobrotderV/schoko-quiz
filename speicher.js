@@ -5,7 +5,7 @@
 
   // ---------- Datenmodell ----------
   SQ.neueEinstellungen = function () {
-    return { plus: 1, minus: 0, sperreFalsche: true, reiheNachFalsch: true, autoFreigabe: true, autoAufloesen: true, board: false, boardAbzug: false, boardWaehler: false };
+    return { plus: 1, minus: 0, sperreFalsche: true, reiheNachFalsch: true, autoFreigabe: true, autoAufloesen: true, board: false, boardAbzug: false, boardAbzugAlle: false, boardWaehler: false, zeitAuto: false };
   };
   // Fragetypen: "buzzer" (wer zuerst drückt), "mc" (Multiple Choice), "eingabe" (alle tippen ihre Antwort ein)
   SQ.normTyp = function (typ) { return typ === "mc" || typ === "eingabe" ? typ : "buzzer"; };
@@ -26,7 +26,7 @@
     neu.einstellungen = {
       plus: zahl(e.plus, 1), minus: zahl(e.minus, 0),
       sperreFalsche: e.sperreFalsche !== false, reiheNachFalsch: e.reiheNachFalsch !== false, autoFreigabe: e.autoFreigabe !== false, autoAufloesen: e.autoAufloesen !== false,
-      board: e.board === true, boardAbzug: e.boardAbzug === true, boardWaehler: e.boardWaehler === true
+      board: e.board === true, boardAbzug: e.boardAbzug === true, boardAbzugAlle: e.boardAbzugAlle === true, boardWaehler: e.boardWaehler === true, zeitAuto: e.zeitAuto === true
     };
     neu.fragen = (Array.isArray(q.fragen) ? q.fragen : []).map(saeubereFrage).filter(Boolean);
     return neu;

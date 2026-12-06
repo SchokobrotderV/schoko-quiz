@@ -138,6 +138,16 @@ input[type="number"].zahl-eingabe { width: 5em; padding: 6px 8px; }
 .b0 .option-buchstabe, .option-buchstabe.b0 { background: var(--opt0); } .option-buchstabe.b1 { background: var(--opt1); } .option-buchstabe.b2 { background: var(--opt2); }
 .option-buchstabe.b3 { background: var(--opt3); } .option-buchstabe.b4 { background: var(--opt4); } .option-buchstabe.b5 { background: var(--opt5); }
 .uhr { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--akzent); }
+.uhr.knapp { color: var(--schlecht); }
+.uhr.aus { color: var(--schlecht); }
+.spieler-frage .uhr { font-size: 3rem; text-align: center; line-height: 1.1; margin-top: 6px; }
+.spieler-frage .uhr.aus { font-size: 1.6rem; }
+.timer-leiste { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--rand); }
+.timer-knopf.gewaehlt { border-color: var(--gold); }
+.timer-knopf.aktiv { background: var(--gold); color: #2a1408; }
+.timer-stand { font-size: 1.4rem; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--akzent); min-width: 3ch; }
+.timer-stand.aus { color: var(--schlecht); font-size: 1rem; }
+.zeile-label.inaktiv { opacity: .6; }
 .qr svg { width: 100%; height: auto; display: block; background: #fff; border-radius: 8px; }
 
 /* ---------- Quiz-Liste ---------- */
@@ -253,12 +263,19 @@ input[type="number"].zahl-eingabe { width: 5em; padding: 6px 8px; }
 .mc-knopf.b3 { background: var(--opt3); } .mc-knopf.b4 { background: var(--opt4); } .mc-knopf.b5 { background: var(--opt5); }
 .mc-knopf:disabled { opacity: .45; cursor: default; }
 .mc-knopf.gewaehlt { opacity: 1; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold); }
+.mc-knopf.ausgewaehlt { opacity: 1; border-color: #fff; border-style: dashed; box-shadow: 0 0 0 3px rgba(255,255,255,.55); transform: scale(1.02); }
+.mc-knopf .mc-haken { margin-left: auto; font-size: 1.3rem; font-weight: 900; }
+.mc-abgeben { grid-column: 1 / -1; min-height: 60px; font-size: 1.15rem; }
+.mc-abgeben.offen { animation: pulsieren 1.2s ease-in-out infinite; }
+@keyframes pulsieren { 50% { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .mc-abgeben.offen { animation: none; } }
 .mc-knopf.richtig { opacity: 1; border-color: #fff; box-shadow: 0 0 0 4px #2fb35a; }
 .mc-knopf.falsch { opacity: .8; text-decoration: line-through; }
 .mc-text { flex: 1 1 auto; overflow-wrap: anywhere; }
 .rueckmeldung { text-align: center; font-size: 1.2rem; font-weight: 800; padding: 12px; border-radius: 10px; margin-bottom: 16px; background: var(--flaeche); border: 1px solid var(--rand); }
 .rueckmeldung.gut { background: var(--gut-bg); color: var(--gut); border-color: transparent; }
 .rueckmeldung.schlecht { background: var(--schlecht-bg); color: var(--schlecht); border-color: transparent; }
+.rueckmeldung.warn { border-color: var(--gold); color: var(--gold); }
 .rang-kurz { margin: 8px 0 0; padding-left: 28px; }
 .rang-kurz li { padding: 2px 0; }
 .rang-kurz li > * { display: inline; }
@@ -296,7 +313,9 @@ input[type="number"].zahl-eingabe { width: 5em; padding: 6px 8px; }
 .anz-option-text { flex: 1 1 auto; overflow-wrap: anywhere; }
 .anz-option-zahl { font-variant-numeric: tabular-nums; }
 .anz-abgegeben { grid-column: 1 / -1; font-size: 1.1rem; opacity: .85; }
-.anz-uhr { font-size: 2.6rem; color: var(--gold); text-align: right; }
+.anz-uhr { font-size: 4rem; color: var(--gold); text-align: right; }
+.anz-uhr.knapp, .anz-uhr.aus { color: #ff8a7a; }
+.anz-uhr.aus { font-size: 2.6rem; }
 .anz-loesung { margin-top: 14px; font-size: 1.8rem; font-weight: 800; color: #9df0b5; }
 .anz-buzz { border-color: var(--gold); }
 .anz-buzz-erster { display: flex; align-items: center; gap: 16px; font-size: 3.2rem; font-weight: 900; color: var(--gold); line-height: 1.1; overflow-wrap: anywhere; animation: rein .25s ease-out; }

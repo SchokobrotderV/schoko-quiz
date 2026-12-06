@@ -49,6 +49,15 @@ try {
 })()
 "@
   Check 'Einstellung Reihe: Standard an, alte Quizze an, JSON-Export/Import behält „aus“' ($reihe -eq 'true|true|false|true') $reihe
+  $neuEinst = Js $host1 @"
+(() => {
+  const n = SQ.neuesQuiz('x').einstellungen, alt = SQ.saeubereQuiz({ titel: 'alt', einstellungen: { board: true, boardAbzug: true }, fragen: [] }).einstellungen;
+  const q = SQ.beispielQuiz(); q.einstellungen.zeitAuto = true; q.einstellungen.boardAbzugAlle = true;
+  const j = SQ.importJson(SQ.exportJson([q]))[0].einstellungen;
+  return [n.zeitAuto, n.boardAbzugAlle, alt.zeitAuto, alt.boardAbzugAlle, j.zeitAuto, j.boardAbzugAlle].join('|');
+})()
+"@
+  Check 'Einstellungen „Zeitlimit automatisch“ und „Abzug auch bei Auswahl“: Standard aus, JSON behält „an“' ($neuEinst -eq 'false|false|false|false|true|true') $neuEinst
   $quizId = Js $host1 @"
 (async () => {
   const q = SQ.beispielQuiz();
@@ -75,6 +84,7 @@ try {
   $ok = Wait-Js $host1 "(() => { const k = document.querySelectorAll('.frage-edit')[2]; return k && k.classList.contains('ist-eingabe') && k.querySelector('select').value === 'eingabe' && [...k.querySelectorAll('input')].some(i => i.value === 'Mäusespeck') && [...k.querySelectorAll('.zeile-label')].some(l => l.textContent.includes('Zeitlimit')); })()" 5
   Check 'Editor: Frage 3 als „Antwort eintippen“ mit Antwort und Zeitlimit' $ok
   Check 'Editor: Knopf „+ Antwort-eintippen-Frage“' ((Js $host1 "[...document.querySelectorAll('#editor button')].some(b => b.textContent.includes('Antwort-eintippen'))") -eq $true)
+  Check 'Editor: „Zeitlimit automatisch starten“ aus, Zeitlimit-Feld als inaktiv beschriftet' ((Js $host1 "[...document.querySelectorAll('#editor label.haken')].some(l => l.textContent.includes('automatisch starten') && !l.querySelector('input').checked) && [...document.querySelectorAll('#editor .zeile-label.inaktiv')].some(l => l.textContent.includes('inaktiv'))") -eq $true)
   if ($BilderReihe) {
     Js $host1 "(() => { const l = [...document.querySelectorAll('#editor label.haken')].find(l => l.textContent.includes('Nächste in der Reihe')); l.closest('.karte').scrollIntoView({ block: 'center' }); l.style.outline = '3px solid #e8a33d'; l.style.outlineOffset = '4px'; return 1; })()" | Out-Null
     Start-Sleep -Milliseconds 300
@@ -113,6 +123,23 @@ try {
   $ok = $true; foreach ($t in $sp) { $ok = $ok -and (Wait-Js $t "!document.getElementById('buzzer').disabled" 10) }
   Check 'Frage 1 bei allen Spielern, Buzzer frei' $ok
   Check 'Antwort NICHT beim Spieler' ((Js $sp[0] "document.body.innerText.includes('Mars')") -eq $false)
+  # ---------- Timer (nur vom Host): Buzzer-Frage ----------
+  function Mc($tab, [int]$Nr) { Js $tab "(() => { document.querySelectorAll('.mc-knopf')[$Nr].click(); document.getElementById('mcAbgeben').click(); return 1; })()" | Out-Null }
+  function Wahl-Von([string]$Name) { return Js $host1 "(() => { const R = SQ.host.raum(); const s = Object.values(R.spieler).find(s => s.name === '$Name'); return R.mcWahl[s.id] === undefined ? -1 : R.mcWahl[s.id]; })()" }
+  Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null
+  Check 'Timer: startet nicht von selbst, Timer-Leiste beim Host' (Wait-Js $host1 "SQ.host.raum().mcEnde === null && !document.getElementById('timerLeiste').hidden && document.querySelectorAll('#timerLeiste [data-sek]').length === 4" 5)
+  Js $host1 "document.querySelector('#timerLeiste [data-sek=""10""]').click(), 1" | Out-Null
+  Check 'Timer: 10 s laufen groß beim Spieler und auf der Anzeige' ((Wait-Js $sp[1] "!document.getElementById('uhr').hidden && /^(9|10) s$/.test(document.getElementById('uhr').textContent)" 5) -and (Wait-Js $anz "!document.getElementById('anzUhr').hidden && / s$/.test(document.getElementById('anzUhr').textContent)" 5)) (Js $sp[1] "document.getElementById('uhr').textContent")
+  Js $host1 "(() => { SQ.host.raum().mcEnde = Date.now() - 1; return 1; })()" | Out-Null   # Ablauf simulieren
+  $ok = (Wait-Js $host1 "SQ.host.raum().zeitUm && !SQ.host.raum().buzzerFrei && document.getElementById('buzzerStatus').textContent === 'Zeit abgelaufen'" 5) -and (Wait-Js $sp[0] "document.getElementById('buzzer').disabled && document.getElementById('buzzerText').textContent === 'Zeit abgelaufen' && document.getElementById('uhr').textContent.includes('Zeit abgelaufen')" 5) -and (Wait-Js $anz "document.getElementById('anzUhr').textContent.includes('Zeit abgelaufen')" 5)
+  Check 'Timer abgelaufen: Buzzer gesperrt, „Zeit abgelaufen“ bei Host, Spieler und Anzeige' $ok
+  Js $sp[2] "document.getElementById('buzzer').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 1" | Out-Null
+  Start-Sleep -Milliseconds 300
+  Check 'Timer abgelaufen: Buzzern geht nicht' ((Js $host1 "SQ.host.raum().buzzes.length") -eq 0)
+  Js $host1 "document.getElementById('timerStopp').click(), 1" | Out-Null
+  Js $host1 "SQ.host._test.reset()" | Out-Null
+  $ok = $true; foreach ($t in $sp) { $ok = $ok -and (Wait-Js $t "!document.getElementById('buzzer').disabled && document.getElementById('uhr').hidden" 10) }
+  Check 'Timer zurückgesetzt, Buzzer wieder frei' ($ok -and (Js $host1 "!SQ.host.raum().zeitUm && SQ.host.raum().buzzerFrei") -eq $true)
   # Bernd buzzert per Touch zuerst, Anna per Leertaste, Cem danach
   Js $sp[1] "document.getElementById('buzzer').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 1" | Out-Null
   Start-Sleep -Milliseconds 120
@@ -209,18 +236,60 @@ try {
   Js $host1 "SQ.host._test.weiter()" | Out-Null
   $ok = $true; foreach ($t in $sp) { $ok = $ok -and (Wait-Js $t "document.querySelectorAll('.mc-knopf').length === 4" 10) }
   Check 'MC-Frage bei allen Spielern' $ok
-  Check 'Zeitlimit läuft beim Spieler' (Wait-Js $sp[0] "!document.getElementById('uhr').hidden && /\d+ s/.test(document.getElementById('uhr').textContent)" 5)
-  Js $sp[0] "document.querySelectorAll('.mc-knopf')[1].click(), 1" | Out-Null   # richtig (1440)
-  Js $sp[1] "document.querySelectorAll('.mc-knopf')[1].click(), 1" | Out-Null   # richtig
-  Js $sp[2] "document.querySelectorAll('.mc-knopf')[3].click(), 1" | Out-Null   # falsch
+  Check 'Timer: Zeitlimit der Frage (20 s) startet nicht automatisch' (((Js $host1 "SQ.host.raum().mcEnde === null && SQ.host.raum().quiz.fragen[SQ.host.raum().index].zeit === 20") -eq $true) -and ((Js $sp[0] "document.getElementById('uhr').hidden") -eq $true))
+  Js $host1 "document.querySelector('#timerLeiste [data-sek=""30""]').click(), 1" | Out-Null
+  Check 'Timer: Host startet 30 s, läuft beim Spieler' (Wait-Js $sp[0] "!document.getElementById('uhr').hidden && /^(29|30) s$/.test(document.getElementById('uhr').textContent)" 5) (Js $sp[0] "document.getElementById('uhr').textContent")
+  # Antippen wählt nur aus, erst „Antwort abgeben“ schickt
+  Js $sp[0] "document.querySelectorAll('.mc-knopf')[2].click(), 1" | Out-Null
+  Js $sp[0] "document.querySelectorAll('.mc-knopf')[1].click(), 1" | Out-Null
+  Start-Sleep -Milliseconds 300
+  $ok = ((Js $host1 "Object.keys(SQ.host.raum().mcWahl).length") -eq 0) -and ((Js $sp[0] "document.querySelectorAll('.mc-knopf')[1].classList.contains('ausgewaehlt') && !document.querySelectorAll('.mc-knopf')[2].classList.contains('ausgewaehlt') && !document.getElementById('mcAbgeben').disabled && document.getElementById('mcAbgeben').textContent === 'Antwort abgeben' && document.getElementById('rueckmeldung').textContent.includes('noch nicht abgegeben')") -eq $true)
+  Check 'MC: Antippen wählt nur aus (markiert, nichts gesendet, Knopf „Antwort abgeben“)' $ok (Js $sp[0] "document.getElementById('rueckmeldung').textContent")
+  if ($Bilder) {
+    Send-Cdp $sp[0] 'Page.bringToFront' @{} | Out-Null; Start-Sleep -Milliseconds 300
+    Save-Shot $sp[0] (Join-Path $projekt 'screenshot-mc-spieler.png')
+    Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null; Js $host1 "document.getElementById('timerLeiste').scrollIntoView({ block: 'center' }), 1" | Out-Null; Start-Sleep -Milliseconds 300
+    Save-Shot $host1 (Join-Path $projekt 'screenshot-timer-host.png')
+  }
+  Js $sp[0] "document.getElementById('mcAbgeben').click(), 1" | Out-Null
+  Check 'MC: „Antwort abgeben“ schickt die Auswahl (Anna = B)' (Wait-Js $host1 "(() => { const R = SQ.host.raum(); const s = Object.values(R.spieler).find(s => s.name === 'Anna'); return R.mcWahl[s.id] === 1; })()" 5)
+  Check 'MC: Spieler sieht „Antwort B abgegeben“, Knopf erledigt' (Wait-Js $sp[0] "document.getElementById('rueckmeldung').textContent.includes('Antwort B abgegeben') && document.getElementById('mcAbgeben').disabled && document.getElementById('mcAbgeben').textContent.includes('abgegeben') && document.querySelectorAll('.mc-knopf')[1].classList.contains('gewaehlt')" 5) (Js $sp[0] "document.getElementById('rueckmeldung').textContent")
+  Mc $sp[1] 1   # richtig
+  Mc $sp[2] 0   # erst A (falsch) …
   Check 'Host sieht 3 Antworten' (Wait-Js $host1 "Object.keys(SQ.host.raum().mcWahl).length === 3" 5)
-  Check 'Spieler kann Antwort nicht ändern' ((Js $sp[2] "document.querySelectorAll('.mc-knopf')[1].disabled") -eq $true)
+  Mc $sp[2] 3   # … dann umentschieden auf D (auch falsch)
+  Check 'MC: Antwort nach Abgabe noch änderbar (Cem A -> D)' (Wait-Js $host1 "(() => { const R = SQ.host.raum(); const s = Object.values(R.spieler).find(s => s.name === 'Çem Ünal'); return R.mcWahl[s.id] === 3; })()" 5) (Wahl-Von 'Çem Ünal')
+  # Cem wählt noch B aus, gibt aber nicht ab -> Zeit läuft ab -> zählt nicht
+  Js $sp[2] "document.querySelectorAll('.mc-knopf')[1].click(), 1" | Out-Null
+  Js $host1 "(() => { SQ.host.raum().mcEnde = Date.now() - 1; return 1; })()" | Out-Null
+  Check 'MC: Zeit abgelaufen -> Abgabe geschlossen, noch nicht aufgelöst' (Wait-Js $host1 "SQ.host.raum().zeitUm && !SQ.host.raum().aufgeloest" 5)
+  $ok = (Wait-Js $sp[2] "document.querySelectorAll('.mc-knopf')[1].disabled && !document.getElementById('mcAbgeben') && document.getElementById('uhr').textContent.includes('Zeit abgelaufen')" 5) -and ((Wahl-Von 'Çem Ünal') -eq 3)
+  Check 'MC: nicht abgegebene Auswahl zählt nicht (Cem bleibt D), Knöpfe gesperrt' $ok (Wahl-Von 'Çem Ünal')
   Js $host1 "SQ.host._test.aufloesen()" | Out-Null
   Start-Sleep -Milliseconds 600
   $punkte = Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.punkte).sort().join(', ')"
   Check 'MC automatisch gewertet' ($punkte -eq 'Anna=2, Bernd=1, Çem Ünal=0') $punkte
   Check 'Spieler 3 sieht „falsch“, richtige Option markiert' (Wait-Js $sp[2] "document.getElementById('rueckmeldung').classList.contains('schlecht') && document.querySelectorAll('.mc-knopf')[1].classList.contains('richtig')" 5)
   Check 'Anzeige zeigt Verteilung' (Wait-Js $anz "document.querySelectorAll('.anz-option-zahl').length === 4 && document.querySelector('.anz-option.richtig')" 5)
+
+  # ---------- Rangliste: Punkte, dann richtige Antworten; Gleichstand teilt den Platz (1, 1, 3) ----------
+  function Setze-Punkte([string]$Name, $Wert) { Js $host1 "(() => { const z = [...document.querySelectorAll('.punkte-zeile')].find(z => z.querySelector('.spieler-name span').textContent === '$Name'); const i = z.querySelector('.punkte-eingabe'); i.value = '$Wert'; i.dispatchEvent(new Event('change')); return 1; })()" | Out-Null }
+  $plaetzeHost = "[...document.querySelectorAll('.punkte-zeile')].map(z => z.querySelector('.rang').textContent + z.querySelector('.spieler-name span').textContent).join(',')"
+  $richtige = Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.richtige).sort().join(', ')"
+  # Anna: Frage 1 + MC; Bernd: Frage 1 (Reihe-Test „Richtig“) + MC; Cem: keine
+  Check 'Richtige Antworten pro Spieler gezählt (Anna 2, Bernd 2, Cem 0)' ($richtige -eq 'Anna=2, Bernd=2, Çem Ünal=0') $richtige
+  Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null
+  Js $host1 "(() => { Object.values(SQ.host.raum().spieler).find(s => s.name === 'Bernd').richtige = 1; return 1; })()" | Out-Null
+  Setze-Punkte 'Bernd' 2   # Anna 2 Pkt./2 richtig, Bernd 2 Pkt./1 richtig
+  Check 'Rang: gleiche Punkte -> mehr richtige Antworten vorn (1. Anna, 2. Bernd, 3. Cem)' (Wait-Js $host1 "$plaetzeHost === '1.Anna,2.Bernd,3.Çem Ünal'" 5) (Js $host1 $plaetzeHost)
+  Js $host1 "(() => { Object.values(SQ.host.raum().spieler).find(s => s.name === 'Bernd').richtige = 2; return 1; })()" | Out-Null
+  Setze-Punkte 'Çem Ünal' 0   # löst nur das Neuzeichnen/Senden aus
+  Check 'Rang: Gleichstand (Punkte und richtige) teilt den Platz, nächster übersprungen (Host 1., 1., 3.)' (Wait-Js $host1 "$plaetzeHost === '1.Anna,1.Bernd,3.Çem Ünal'" 5) (Js $host1 $plaetzeHost)
+  Check 'Rang: Spieler sieht geteilten Platz (Bernd „Platz 1“, Liste 1, 1, 3)' (Wait-Js $sp[1] "document.getElementById('ichPunkte').textContent.includes('Platz 1') && [...document.querySelectorAll('#rangKurz li')].map(l => l.value).join(',') === '1,1,3'" 5) (Js $sp[1] "document.getElementById('ichPunkte').textContent + ' | ' + [...document.querySelectorAll('#rangKurz li')].map(l => l.value).join(',')")
+  Check 'Rang: Anzeige zeigt 1., 1., 3.' (Wait-Js $anz "[...document.querySelectorAll('#anzRang .rang-nr')].map(e => e.textContent).join(',') === '1.,1.,3.'" 5) (Js $anz "[...document.querySelectorAll('#anzRang .rang-nr')].map(e => e.textContent).join(',')")
+  if ($Bilder) { Start-Sleep -Milliseconds 300; Save-Shot $anz (Join-Path $projekt 'screenshot-rang-anzeige.png') }
+  Setze-Punkte 'Bernd' 1
+  Check 'Rang: zurückgesetzt (1. Anna, 2. Bernd, 3. Cem)' (Wait-Js $host1 "$plaetzeHost === '1.Anna,2.Bernd,3.Çem Ünal'" 5) (Js $host1 $plaetzeHost)
 
   # ---------- Frage 3: Antwort eintippen ----------
   function Tippe($tab, [string]$Text) { Js $tab "(() => { document.getElementById('eingabeFeld').value = '$Text'; document.getElementById('eingabeForm').requestSubmit(); return 1; })()" | Out-Null }
@@ -229,7 +298,10 @@ try {
   Js $host1 "SQ.host._test.weiter()" | Out-Null
   $ok = $true; foreach ($t in $sp) { $ok = $ok -and (Wait-Js $t "!document.getElementById('eingabeBereich').hidden && !document.getElementById('eingabeFeld').disabled && document.getElementById('buzzerBereich').hidden && document.getElementById('mcBereich').hidden" 10) }
   Check 'Eintippen: Textfeld bei allen Spielern' $ok
-  Check 'Eintippen: Zeitlimit läuft beim Spieler' (Wait-Js $sp[0] "!document.getElementById('uhr').hidden && /\d+ s/.test(document.getElementById('uhr').textContent)" 5)
+  Check 'Eintippen: kein automatischer Timer (Frage hat 60 s)' ((Js $host1 "SQ.host.raum().mcEnde === null") -eq $true)
+  Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null
+  Js $host1 "document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true })), 1" | Out-Null
+  Check 'Eintippen: Taste T startet den Timer (zuletzt 30 s), läuft beim Spieler' ((Wait-Js $sp[0] "!document.getElementById('uhr').hidden && /^(29|30) s$/.test(document.getElementById('uhr').textContent)" 5) -and ((Js $host1 "SQ.host.raum().timerDauer") -eq 30)) (Js $sp[0] "document.getElementById('uhr').textContent")
   Check 'Eintippen: Antwort NICHT beim Spieler' ((Js $sp[0] "document.body.innerText.includes('Mäusespeck')") -eq $false)
   Check 'Eintippen: Typ beim Spieler angezeigt' ((Js $sp[0] "document.getElementById('frageNr').textContent.includes('Antwort eintippen')") -eq $true)
   Tippe $sp[0] '  maeuse   SPECK '
@@ -293,12 +365,15 @@ try {
   Check 'Gekickter Spieler ist aus der Liste' ((Js $host1 "Object.keys(SQ.host.raum().spieler).length") -eq 2)
 
   # ---------- Host lädt neu: Raum läuft weiter ----------
+  $richtigeVorher = Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.richtige).sort().join(', ')"
   Reload-Tab $host1
   $ok = Wait-Js $host1 "SQ.host.raum() && SQ.host.raum().code === '$code' && document.getElementById('raumStatus').hidden" 40
   Check 'Host-Neuladen: Raum mit gleichem Code fortgesetzt' $ok (Js $host1 "document.getElementById('raumStatus').textContent")
   $ok = Wait-Js $host1 "Object.values(SQ.host.raum().spieler).filter(s => s.online).length === 2" 45
   Check 'Host-Neuladen: Spieler verbinden sich selbst neu' $ok (Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.punkte + (s.online ? '' : '(off)')).join(', ')")
   Check 'Host-Neuladen: Punkte erhalten' ((Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.punkte).sort().join(', ')") -eq 'Anna=3, Bernd=2')
+  $richtigeNach = Js $host1 "Object.values(SQ.host.raum().spieler).map(s => s.name + '=' + s.richtige).sort().join(', ')"
+  Check 'Host-Neuladen: richtige Antworten erhalten' ($richtigeNach -eq $richtigeVorher -and $richtigeNach -like 'Anna=*') "$richtigeVorher -> $richtigeNach"
   Check 'Host-Neuladen: Anzeige wieder verbunden' (Wait-Js $anz "document.getElementById('anzStatus').hidden && !document.getElementById('anzFrage').hidden" 30)
 
   # ---------- Ende + Raum schließen ----------
@@ -396,18 +471,30 @@ try {
   Check 'Board: zurück zum Board, Kachel gespielt mit Namen' (Wait-Js $host1 "SQ.host.raum().phase === 'board' && document.querySelector('#frageInhalt .board-kachel[data-nr=""4""]').classList.contains('gespielt') && document.querySelector('#frageInhalt .board-kachel[data-nr=""4""]').textContent.includes('Anna')" 5)
   Check 'Board: Anzeige: Kachel grau, „Anna wählt die nächste Kachel“' (Wait-Js $banz "document.querySelector('#anzBoard .board-kachel[data-nr=""4""]').classList.contains('gespielt') && document.querySelector('.anz-board-hinweis').textContent.includes('Anna wählt')" 5)
   Check 'Board: Spieler: Kachel grau mit Namen, „Anna wählt die nächste Kachel“' (Wait-Js $bsp[2] "!document.getElementById('spielerBoard').hidden && document.querySelector('#spielerBoard .board-kachel[data-nr=""4""]').classList.contains('gespielt') && document.querySelector('#spielerBoard .board-kachel[data-nr=""4""] .board-namen').textContent === 'Anna' && document.querySelector('#spielerBoard .board-hinweis').textContent.includes('Anna wählt')" 5)
-  # Multiple Choice Schokolade 200: Anna und Cem richtig
+  # Raum-Einstellungen beim Board: Kachelwert statt Zahlen, Board-Optionen im Spiel änderbar
+  Send-Cdp $host1 'Page.bringToFront' @{} | Out-Null
+  Check 'Board: Raum-Einstellungen zeigen Board-Optionen (Abzug = Kachelwert an, auch bei Auswahl/Eintippen aus)' (Wait-Js $host1 "!document.getElementById('raumBoardEinst').hidden && document.getElementById('raumBoardAbzug').checked && !document.getElementById('raumBoardAbzugAlle').checked && !document.getElementById('raumBoardAbzugAlle').disabled && document.getElementById('raumBoardWaehler').checked" 5)
+  Check 'Board: Punkte- und Abzug-Feld zeigen „Punktwert der Kachel“ statt einer Zahl' (Wait-Js $host1 "document.getElementById('einstPlus').hidden && !document.getElementById('einstPlusBoard').hidden && document.getElementById('einstPlusBoard').textContent.includes('Punktwert der Kachel') && document.getElementById('einstMinus').hidden && !document.getElementById('einstMinusBoard').hidden" 5)
+  Js $host1 "document.getElementById('raumBoardAbzug').click(), 1" | Out-Null
+  Check 'Board: Abzug aus -> normales Abzug-Feld, Option „auch bei Auswahl“ gesperrt' (Wait-Js $host1 "!SQ.host.raum().einst.boardAbzug && !document.getElementById('einstMinus').hidden && document.getElementById('raumBoardAbzugAlle').disabled" 5)
+  Js $host1 "document.getElementById('raumBoardAbzug').click(), 1" | Out-Null
+  Wait-Js $host1 "!document.getElementById('raumBoardAbzugAlle').disabled" 5 | Out-Null
+  Js $host1 "document.getElementById('raumBoardAbzugAlle').click(), 1" | Out-Null
+  Check 'Board: im Spiel eingeschaltet: Abzug auch bei Auswahl- und Eintipp-Fragen' (Wait-Js $host1 "SQ.host.raum().einst.boardAbzug && SQ.host.raum().einst.boardAbzugAlle" 5)
+  if ($Bilder) { Js $host1 "document.getElementById('raumBoardEinst').closest('.karte').scrollIntoView({ block: 'center' }), 1" | Out-Null; Start-Sleep -Milliseconds 300; Save-Shot $host1 (Join-Path $projekt 'screenshot-board-einstellungen.png') }
+  # Multiple Choice Schokolade 200: Anna und Cem richtig, Bernd falsch (-200 durch „Abzug auch bei Auswahl“)
   Kachel 3
   $ok = $true; foreach ($t in $bsp) { $ok = $ok -and (Wait-Js $t "document.querySelectorAll('.mc-knopf').length === 3" 10) }
   Check 'Board: MC-Kachel bei allen Spielern' $ok
-  Js $bsp[0] "document.querySelectorAll('.mc-knopf')[0].click(), 1" | Out-Null
-  Js $bsp[1] "document.querySelectorAll('.mc-knopf')[1].click(), 1" | Out-Null
-  Js $bsp[2] "document.querySelectorAll('.mc-knopf')[0].click(), 1" | Out-Null
+  Mc $bsp[0] 0
+  Mc $bsp[1] 1
+  Mc $bsp[2] 0
   Wait-Js $host1 "Object.keys(SQ.host.raum().mcWahl).length === 3" 5 | Out-Null
   Js $host1 "SQ.host._test.aufloesen()" | Out-Null
+  Check 'Board: Bernd sieht „Leider falsch (-200)“' (Wait-Js $bsp[1] "document.getElementById('rueckmeldung').textContent.includes('(-200)')" 5) (Js $bsp[1] "document.getElementById('rueckmeldung').textContent")
   Js $host1 "SQ.host._test.weiter()" | Out-Null
   $p = Punkte-Board
-  Check 'Board: MC mit Kachelwert (Anna 400, Cem 200)' ($p -eq 'Anna=400, Bernd=-200, Çem Ünal=200') $p
+  Check 'Board: MC mit Kachelwert (Anna 400, Cem 200) und Abzug für Bernd (-400)' ($p -eq 'Anna=400, Bernd=-400, Çem Ünal=200') $p
   Check 'Board: MC-Kachel zeigt beide Gewinner' (Wait-Js $host1 "document.querySelector('#frageInhalt .board-kachel[data-nr=""3""] .board-namen').textContent === 'Anna, Çem Ünal'" 5)
   Start-Sleep -Milliseconds 500
   if ($Bilder) {
@@ -432,11 +519,13 @@ try {
   Kachel 5
   Wait-Js $bsp[2] "!document.getElementById('eingabeFeld').disabled" 10 | Out-Null
   Tippe $bsp[2] 'nougat'
-  Wait-Js $host1 "Object.keys(SQ.host.raum().eingaben).length === 1" 5 | Out-Null
+  Tippe $bsp[1] 'Marzipan'
+  Wait-Js $host1 "Object.keys(SQ.host.raum().eingaben).length === 2" 5 | Out-Null
   Js $host1 "SQ.host._test.aufloesen()" | Out-Null
+  Check 'Board: Eintippen falsch -> Bernd sieht „(-300)“' (Wait-Js $bsp[1] "document.getElementById('rueckmeldung').textContent.includes('(-300)')" 5) (Js $bsp[1] "document.getElementById('rueckmeldung').textContent")
   Js $host1 "SQ.host._test.weiter()" | Out-Null
   $p = Punkte-Board
-  Check 'Board: Antwort eintippen mit Kachelwert (Cem 500)' ($p -eq 'Anna=400, Bernd=-200, Çem Ünal=500') $p
+  Check 'Board: Antwort eintippen mit Kachelwert (Cem 500), Abzug für Bernd (-700), Anna ohne Antwort ohne Abzug' ($p -eq 'Anna=400, Bernd=-700, Çem Ünal=500') $p
   Check 'Board: Hinweis „Çem Ünal wählt“ auf Anzeige und Handy' ((Wait-Js $banz "document.querySelector('.anz-board-hinweis').textContent.includes('Çem Ünal wählt')" 5) -and (Wait-Js $bsp[0] "document.querySelector('#spielerBoard .board-hinweis').textContent.includes('Çem Ünal wählt')" 5))
   # Rest ohne Antworten durchklicken -> nach der letzten Kachel Endstand
   foreach ($nr in @(0, 1, 2)) { Kachel $nr; Wait-Js $host1 "SQ.host.raum().phase === 'frage'" 5 | Out-Null; Js $host1 "SQ.host._test.weiter()" | Out-Null; Wait-Js $host1 "SQ.host.raum().phase === 'board'" 5 | Out-Null }

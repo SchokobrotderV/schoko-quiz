@@ -8,6 +8,7 @@
   var peer = null, peerWarOffen = false, geschlossen = false;
   var anzeigen = [];       // Verbindungen der Stream-Anzeigen
   var taktTimer = null, mcTimer = null, uhrTimer = null, sendenGeplant = false, zuletztQrFuer = "";
+  var timerWahl = [10, 15, 20, 30].indexOf(Number(SQ.ls.get("sq-timer", "15"))) >= 0 ? Number(SQ.ls.get("sq-timer", "15")) : 15;
 
   SQ.host = { starte: starte, raum: function () { return R; } };
 
@@ -19,6 +20,8 @@
       buzzerFrei: false, runde: 0, buzzes: [], gesperrt: {}, urteil: null,
       mcWahl: {}, mcEnde: null, aufgeloest: false,
       eingaben: {}, eingabeMark: {}, eingabeZu: false, eingabeRichtig: null,  // „Antwort eintippen“
+      zeitUm: false, timerDauer: null,                                          // Timer (vom Host gestartet; Ende = mcEnde)
+      abzug: 0,                                                                 // Abzug bei falscher Auswahl/Eingabe (Board, beim Auflösen)
       gespielt: {}, waehler: null                                              // Quiz-Board: gespielte Kacheln { nr: { namen } }
     };
   }
@@ -40,7 +43,7 @@
       q = SQ.saeubereQuiz(q);
       if (!q || !q.fragen.length) { SQ.ss.del(SS_KEY); return; }
       R = neuerRaum(q);
-      ["code", "einst", "phase", "index", "spieler", "gebannt", "gesperrtRaum", "buzzerFrei", "runde", "buzzes", "gesperrt", "urteil", "mcWahl", "mcEnde", "aufgeloest", "eingaben", "eingabeMark", "eingabeZu", "eingabeRichtig", "gespielt", "waehler"].forEach(function (k) { if (g[k] !== undefined) R[k] = g[k]; });
+      ["code", "einst", "phase", "index", "spieler", "gebannt", "gesperrtRaum", "buzzerFrei", "runde", "buzzes", "gesperrt", "urteil", "mcWahl", "mcEnde", "aufgeloest", "eingaben", "eingabeMark", "eingabeZu", "eingabeRichtig", "abzug", "zeitUm", "timerDauer", "gespielt", "waehler"].forEach(function (k) { if (g[k] !== undefined) R[k] = g[k]; });
       if (R.index >= q.fragen.length) { R.index = q.fragen.length - 1; }
       Object.keys(R.spieler).forEach(function (id) { R.spieler[id].online = false; R.spieler[id].conn = null; R.spieler[id].ping = null; });
       R.buzzes = []; // Zeitstempel aus dem alten Tab sind nicht vergleichbar
@@ -54,7 +57,7 @@
     var kopie = {};
     Object.keys(R).forEach(function (k) { if (k !== "quiz") kopie[k] = R[k]; });
     kopie.spieler = {};
-    Object.keys(R.spieler).forEach(function (id) { var s = R.spieler[id]; kopie.spieler[id] = { id: s.id, token: s.token, name: s.name, punkte: s.punkte, beitritt: s.beitritt }; });
+    Object.keys(R.spieler).forEach(function (id) { var s = R.spieler[id]; kopie.spieler[id] = { id: s.id, token: s.token, name: s.name, punkte: s.punkte, richtige: s.richtige || 0, beitritt: s.beitritt }; });
     SQ.ss.set(SS_KEY, JSON.stringify(kopie));
   }
   function neuerCode() { return SQ.zufall(5, SQ.CODE_ALPHABET); }
@@ -178,7 +181,7 @@
           if (R.gesperrtRaum) { sende(conn, { t: "abgelehnt", grund: "gesperrt" }); setTimeout(function () { try { conn.close(); } catch (e) { } }, 500); return; }
           var name = SQ.normName(d.name);
           if (!name) { sende(conn, { t: "abgelehnt", grund: "name" }); return; }
-          s = { id: SQ.zufall(6), token: SQ.zufall(24), name: eindeutigerName(name), punkte: 0, ping: null, beitritt: Date.now() };
+          s = { id: SQ.zufall(6), token: SQ.zufall(24), name: eindeutigerName(name), punkte: 0, richtige: 0, ping: null, beitritt: Date.now() };
           R.spieler[s.id] = s;
         } else if (s.conn && s.conn !== conn) {
           var alt = s.conn; alt._weg = true; sende(alt, { t: "ersetzt" }); setTimeout(function () { try { alt.close(); } catch (e) { } }, 300);
@@ -222,6 +225,7 @@
     if (!f || f.typ !== "buzzer" || !R.buzzes.length || R.aufgeloest || (R.urteil && R.urteil.richtig)) return;
     var sp = R.spieler[R.buzzes[0].id]; if (!sp) return;
     sp.punkte = runde2(sp.punkte + punkteFuer(f));
+    sp.richtige = (sp.richtige || 0) + 1;
     R.urteil = { id: sp.id, name: sp.name, richtig: true, punkte: punkteFuer(f) };
     R.buzzerFrei = false; R.buzzes = []; R.runde++; // Reihe leeren
     SQ.ton.richtig();
@@ -247,26 +251,27 @@
     } else {
       R.buzzes = []; R.runde++;
     }
-    R.buzzerFrei = true;
+    R.buzzerFrei = !R.zeitUm; // nach Zeitablauf bleibt der Buzzer zu
     SQ.ton.falsch();
     aendere();
   }
   function buzzerZuruecksetzen() {
     if (!frage() || frage().typ !== "buzzer") return;
     R.buzzes = []; R.gesperrt = {}; R.urteil = null; R.runde++; R.buzzerFrei = !R.aufgeloest;
+    if (R.buzzerFrei) R.zeitUm = false;
     aendere();
   }
   function buzzerUmschalten() {
     if (!frage() || frage().typ !== "buzzer" || R.aufgeloest) return;
     R.buzzerFrei = !R.buzzerFrei; R.runde++;
-    if (R.buzzerFrei) { R.buzzes = []; }
+    if (R.buzzerFrei) { R.buzzes = []; R.zeitUm = false; }
     aendere();
   }
   function mcAntwort(sp, d) {
     var f = frage();
-    if (R.phase !== "frage" || !f || f.typ !== "mc" || R.aufgeloest || d.nr !== R.index) return;
+    if (R.phase !== "frage" || !f || f.typ !== "mc" || R.aufgeloest || R.zeitUm || d.nr !== R.index) return;
     if (R.mcEnde && Date.now() > R.mcEnde + 500) return;
-    if (R.mcWahl[sp.id] !== undefined) return;
+    // Wie bei „Antwort eintippen“: die abgegebene Auswahl darf bis zum Ende der Zeit / zum Auflösen geändert werden
     var w = parseInt(d.wahl, 10);
     if (!(w >= 0 && w < f.optionen.length)) return;
     R.mcWahl[sp.id] = w;
@@ -277,22 +282,58 @@
     if (!f || R.phase !== "frage" || R.aufgeloest) return;
     if (f.typ === "mc") {
       var pk = punkteFuer(f);
-      Object.keys(R.mcWahl).forEach(function (id) { if (R.mcWahl[id] === f.richtig && R.spieler[id]) R.spieler[id].punkte = runde2(R.spieler[id].punkte + pk); });
+      Object.keys(R.mcWahl).forEach(function (id) {
+        var s = R.spieler[id]; if (!s) return;
+        if (R.mcWahl[id] === f.richtig) { s.punkte = runde2(s.punkte + pk); s.richtige = (s.richtige || 0) + 1; }
+        else if (abzugAlle()) { s.punkte = runde2(s.punkte - Math.abs(pk)); R.abzug = Math.abs(pk); }
+      });
       R.mcEnde = null; clearTimeout(mcTimer);
     }
     if (f.typ === "eingabe") {
       // Bestätigen: alle als richtig markierten Antworten bekommen die Punkte
       var pe = punkteFuer(f);
       R.eingabeRichtig = Object.keys(R.eingaben).filter(function (id) { return R.spieler[id] && eingabeIstRichtig(id); });
-      R.eingabeRichtig.forEach(function (id) { R.spieler[id].punkte = runde2(R.spieler[id].punkte + pe); });
+      R.eingabeRichtig.forEach(function (id) { var s = R.spieler[id]; s.punkte = runde2(s.punkte + pe); s.richtige = (s.richtige || 0) + 1; });
+      if (abzugAlle()) Object.keys(R.eingaben).forEach(function (id) {
+        var s = R.spieler[id]; if (!s || R.eingabeRichtig.indexOf(id) >= 0) return;
+        s.punkte = runde2(s.punkte - Math.abs(pe)); R.abzug = Math.abs(pe);
+      });
       R.eingabeZu = true; R.mcEnde = null; clearTimeout(mcTimer);
     }
-    R.aufgeloest = true; R.buzzerFrei = false;
+    R.aufgeloest = true; R.buzzerFrei = false; R.mcEnde = null; clearTimeout(mcTimer);
     aendere();
   }
+  // Board: Abzug = Kachelwert auch für falsche Auswahl-/Eintipp-Antworten (wer nichts abgibt, verliert nichts)
+  function abzugAlle() { return boardAn() && !!R.einst.boardAbzug && !!R.einst.boardAbzugAlle; }
+  // Timer abgelaufen: Auswahl/Eingaben schließen (nicht abgegebene Auswahl zählt nicht), Buzzer sperren.
+  // Der Host wertet und löst danach wie gewohnt auf.
   function zeitUm() {
     var f = frage();
-    if (f && f.typ === "eingabe") eingabeSchliessen(); else aufloesen();
+    if (!f || R.aufgeloest) return;
+    R.mcEnde = null; clearTimeout(mcTimer); R.zeitUm = true;
+    if (f.typ === "eingabe") R.eingabeZu = true;
+    if (f.typ === "buzzer") R.buzzerFrei = false;
+    SQ.ton.zeitUm();
+    aendere();
+  }
+  // Timer vom Host (10–30 s); stoppen = abbrechen und „Zeit abgelaufen“ zurücknehmen
+  function timerStart(sek) {
+    var f = frage();
+    sek = Math.max(1, Math.min(600, parseInt(sek, 10) || 0));
+    if (!f || R.phase !== "frage" || R.aufgeloest || !sek) return;
+    if (f.typ === "eingabe" && R.eingabeZu && !R.zeitUm) return; // vom Host geschlossen
+    if (f.typ === "eingabe") R.eingabeZu = false;
+    R.mcEnde = Date.now() + sek * 1000; R.timerDauer = sek; R.zeitUm = false;
+    timerWahl = sek; SQ.ls.set("sq-timer", String(sek));
+    planeMcEnde();
+    aendere();
+  }
+  function timerStopp() {
+    if (!R || (!R.mcEnde && !R.zeitUm)) return;
+    var f = frage();
+    if (R.zeitUm && f && f.typ === "eingabe" && !R.aufgeloest) R.eingabeZu = false;
+    R.mcEnde = null; R.zeitUm = false; R.timerDauer = null; clearTimeout(mcTimer);
+    aendere();
   }
   function planeMcEnde() {
     clearTimeout(mcTimer);
@@ -330,9 +371,11 @@
     var f = R.quiz.fragen[i];
     R.index = i; R.phase = "frage";
     R.buzzes = []; R.gesperrt = {}; R.urteil = null; R.mcWahl = {}; R.aufgeloest = false; R.runde++;
-    R.eingaben = {}; R.eingabeMark = {}; R.eingabeZu = false; R.eingabeRichtig = null;
+    R.eingaben = {}; R.eingabeMark = {}; R.eingabeZu = false; R.eingabeRichtig = null; R.abzug = 0;
     R.buzzerFrei = f.typ === "buzzer" && !!R.einst.autoFreigabe;
-    R.mcEnde = f.typ !== "buzzer" && f.zeit ?Date.now() + f.zeit * 1000 : null;
+    // Zeitlimit aus der Frage nur, wenn das Quiz es so eingestellt hat; sonst startet der Host den Timer selbst
+    var auto = R.einst.zeitAuto && f.typ !== "buzzer" && f.zeit ? f.zeit : null;
+    R.mcEnde = auto ? Date.now() + auto * 1000 : null; R.timerDauer = auto; R.zeitUm = false;
     planeMcEnde();
     aendere();
   }
@@ -407,9 +450,16 @@
     aendere();
   }
   function runde2(n) { return Math.round(n * 100) / 100; }
+  // Rangliste: erst Punkte, dann Zahl richtig beantworteter Fragen; ist beides gleich, teilen sich die Spieler den
+  // besseren Platz und der nächste wird übersprungen (1, 2, 2, 4). Setzt dabei s.platz.
   function rangliste() {
-    return Object.keys(R.spieler).map(function (id) { return R.spieler[id]; })
-      .sort(function (a, b) { return b.punkte - a.punkte || (a.beitritt || 0) - (b.beitritt || 0); });
+    var l = Object.keys(R.spieler).map(function (id) { return R.spieler[id]; })
+      .sort(function (a, b) { return b.punkte - a.punkte || (b.richtige || 0) - (a.richtige || 0) || (a.beitritt || 0) - (b.beitritt || 0); });
+    l.forEach(function (s, i) {
+      var v = l[i - 1];
+      s.platz = v && v.punkte === s.punkte && (v.richtige || 0) === (s.richtige || 0) ? v.platz : i + 1;
+    });
+    return l;
   }
 
   // ---------- Stand an alle schicken ----------
@@ -433,12 +483,14 @@
       buzzes: R.buzzes.map(function (b) { var s = R.spieler[b.id]; return { id: b.id, name: s ? s.name : "?", ms: Math.round(b.t - erster.t) }; }),
       gesperrt: Object.keys(R.gesperrt), urteil: R.urteil, aufgeloest: R.aufgeloest,
       loesung: null, mc: null,
-      spieler: rangliste().map(function (s) { return { id: s.id, name: s.name, punkte: s.punkte, online: !!s.online }; })
+      spieler: rangliste().map(function (s) { return { id: s.id, name: s.name, punkte: s.punkte, richtige: s.richtige || 0, platz: s.platz, online: !!s.online }; })
     };
     if (f && R.aufgeloest) {
-      z.loesung = { antwort: f.antwort, richtig: f.typ === "mc" ? f.richtig : null, verteilung: f.typ === "mc" ? verteilung(f) : null };
+      z.loesung = { antwort: f.antwort, richtig: f.typ === "mc" ? f.richtig : null, verteilung: f.typ === "mc" ? verteilung(f) : null, abzug: R.abzug || 0 };
       if (f.typ === "eingabe") z.loesung.richtigeNamen = (R.eingabeRichtig || []).map(function (id) { return R.spieler[id] ? R.spieler[id].name : null; }).filter(Boolean);
     }
+    z.timer = f && R.mcEnde && !R.aufgeloest ? { restMs: Math.max(0, R.mcEnde - Date.now()), dauer: R.timerDauer } : null;
+    z.zeitUm = !!(f && R.zeitUm && !R.aufgeloest);
     if (f && f.typ === "mc") z.mc = { abgegeben: Object.keys(R.mcWahl).length, restMs: R.mcEnde ? Math.max(0, R.mcEnde - Date.now()) : null };
     if (f && f.typ === "eingabe") { z.mc = { abgegeben: Object.keys(R.eingaben).length, restMs: R.mcEnde ? Math.max(0, R.mcEnde - Date.now()) : null }; z.eingabeZu = !!R.eingabeZu; }
     if (boardAn()) z.board = boardDaten();
@@ -506,6 +558,18 @@
     // Einstellungen
     setzeWertWennNichtFokus("einstPlus", R.einst.plus);
     setzeWertWennNichtFokus("einstMinus", R.einst.minus);
+    // Board: Punkte kommen von der Kachel; die Zahlenfelder nur zeigen, wo sie noch gelten
+    var board = boardAn(), alleMitWert = R.quiz.fragen.every(function (f) { return f.punkte !== null && f.punkte !== undefined; });
+    SQ.$("einstPlus").hidden = board && alleMitWert;
+    SQ.$("einstPlusBoard").hidden = !board;
+    SQ.$("einstPlusBoard").textContent = alleMitWert ? t("einstPlusBoard") : t("einstPlusBoardRest");
+    SQ.$("einstMinus").hidden = board && !!R.einst.boardAbzug;
+    SQ.$("einstMinusBoard").hidden = !(board && R.einst.boardAbzug);
+    SQ.$("raumBoardEinst").hidden = !board;
+    SQ.$("raumBoardAbzug").checked = !!R.einst.boardAbzug;
+    SQ.$("raumBoardAbzugAlle").checked = !!R.einst.boardAbzugAlle;
+    SQ.$("raumBoardAbzugAlle").disabled = !R.einst.boardAbzug;
+    SQ.$("raumBoardWaehler").checked = !!R.einst.boardWaehler;
     SQ.$("einstSperre").checked = !!R.einst.sperreFalsche;
     SQ.$("einstReihe").checked = R.einst.reiheNachFalsch === true;
     SQ.$("einstFreigabe").checked = !!R.einst.autoFreigabe;
@@ -566,7 +630,7 @@
   }
   function podium(liste) {
     var ol = h("ol", { class: "podium" });
-    liste.slice(0, 10).forEach(function (s, i) { ol.appendChild(h("li", { class: "platz" + (i + 1) }, h("span", { class: "platz-nr", text: (i + 1) + "." }), h("span", { class: "platz-name", text: s.name }), h("span", { class: "platz-punkte", text: t("punkteKurz", s.punkte) }))); });
+    liste.slice(0, 10).forEach(function (s) { ol.appendChild(h("li", { class: "platz" + s.platz }, h("span", { class: "platz-nr", text: s.platz + "." }), h("span", { class: "platz-name", text: s.name }), h("span", { class: "platz-punkte", text: t("punkteKurz", s.punkte) }))); });
     if (!liste.length) ol.appendChild(h("li", { text: t("keineSpieler") }));
     return ol;
   }
@@ -579,7 +643,7 @@
     if (f.typ === "mc") {
       karte.querySelector("h2").textContent = t("mcTitel");
       var on = rangliste().filter(function (s) { return s.online; }).length, ab = Object.keys(R.mcWahl).length;
-      st.textContent = R.aufgeloest ? t("aufgeloest") : t("abgegeben", ab, on);
+      st.textContent = R.aufgeloest ? t("aufgeloest") : (R.zeitUm ? t("zeitAbgelaufen") + " · " : "") + t("abgegeben", ab, on);
       if (!R.aufgeloest && on && ab >= on) st.classList.add("gut");
       if (R.mcEnde && !R.aufgeloest) box.appendChild(h("div", { class: "uhr", id: "hostUhr", text: restText() }));
       box.appendChild(h("p", { class: "klein", text: R.aufgeloest ? t("mcAufgeloestText") : t("mcLaeuftText") }));
@@ -599,6 +663,7 @@
     if (R.aufgeloest) { st.textContent = t("aufgeloest"); }
     else if (erster) { st.textContent = t("buzzerGedrueckt"); st.classList.add("warn"); }
     else if (R.buzzerFrei) { st.textContent = t("buzzerOffen"); st.classList.add("gut"); }
+    else if (R.zeitUm) { st.textContent = t("zeitAbgelaufen"); st.classList.add("warn"); }
     else { st.textContent = t("buzzerZu"); }
 
     if (R.urteil) {
@@ -684,6 +749,16 @@
     if (boardAn()) w.textContent = R.phase === "lobby" ? t("btnStart") : R.phase === "frage" ? t("btnZumBoard") : t("btnZumEndstand");
     else w.textContent = R.phase === "lobby" ? t("btnStart") : (R.index >= R.quiz.fragen.length - 1 ? t("btnZumEnde") : t("btnWeiter"));
     SQ.$("btnEnde").disabled = R.phase === "ende";
+    // Timer-Leiste: nur während einer offenen Frage
+    var tl = SQ.$("timerLeiste"), offen = R.phase === "frage" && f && !R.aufgeloest;
+    tl.hidden = !offen;
+    if (offen) {
+      tl.querySelectorAll("[data-sek]").forEach(function (b) { var s = Number(b.getAttribute("data-sek")); b.classList.toggle("aktiv", !!R.mcEnde && R.timerDauer === s); b.classList.toggle("gewaehlt", s === timerWahl); });
+      SQ.$("timerStopp").disabled = !R.mcEnde && !R.zeitUm;
+      SQ.$("timerStopp").textContent = R.zeitUm && !R.mcEnde ? t("btnTimerReset") : t("btnTimerStopp");
+      SQ.$("timerStand").textContent = R.mcEnde ? restText() : (R.zeitUm ? t("zeitAbgelaufen") : "");
+      SQ.$("timerStand").className = "timer-stand" + (R.zeitUm ? " aus" : R.mcEnde ? " laeuft" : "");
+    }
   }
 
   function renderPunkte() {
@@ -696,7 +771,7 @@
     var erster = R.buzzes[0] && R.buzzes[0].id;
     liste.forEach(function (s, i) {
       box.appendChild(h("div", { class: "punkte-zeile" + (s.online ? "" : " offline") + (s.id === erster ? " dran" : "") },
-        h("span", { class: "rang", text: (i + 1) + "." }),
+        h("span", { class: "rang", text: s.platz + "." }),
         h("span", { class: "punkt-status " + (s.online ? "on" : "off"), title: s.online ? t("online") : t("offline") }),
         h("span", { class: "spieler-name" }, h("span", { text: s.name }), h("span", { class: "klein", text: s.online ? (s.ping !== null && s.ping !== undefined ? " " + t("ping", s.ping) : "") : " " + t("offline") }), R.gesperrt[s.id] ? h("span", { class: "klein schlecht", text: " " + t("gesperrtKurz") }) : null),
         h("span", { class: "punkte-steuerung" },
@@ -723,6 +798,9 @@
   SQ.$("einstReihe").addEventListener("change", function () { if (R) { R.einst.reiheNachFalsch = this.checked; aendere(); } });
   SQ.$("einstFreigabe").addEventListener("change", function () { if (R) { R.einst.autoFreigabe = this.checked; aendere(); } });
   SQ.$("einstAuto").addEventListener("change", function () { if (R) { R.einst.autoAufloesen = this.checked; aendere(); } });
+  SQ.$("raumBoardAbzug").addEventListener("change", function () { if (R) { R.einst.boardAbzug = this.checked; aendere(); } });
+  SQ.$("raumBoardAbzugAlle").addEventListener("change", function () { if (R) { R.einst.boardAbzugAlle = this.checked; aendere(); } });
+  SQ.$("raumBoardWaehler").addEventListener("change", function () { if (R) { R.einst.boardWaehler = this.checked; aendere(); } });
   SQ.$("raumGesperrt").addEventListener("change", function () { if (R) { R.gesperrtRaum = this.checked; aendere(); } });
   SQ.$("hostTon").addEventListener("change", function () { SQ.setzeTon(this.checked); });
   document.addEventListener("keydown", function (e) {
@@ -731,18 +809,21 @@
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
     var k = e.key.toLowerCase();
     if (k === "r") richtig(); else if (k === "f") falsch(); else if (k === "a") aufloesen(); else if (k === "b") buzzerZuruecksetzen();
+    else if (k === "t") { if (R.mcEnde) timerStopp(); else timerStart(timerWahl); }
     else if (k === "n") weiterKnopf();
     else return;
     e.preventDefault();
   });
-  uhrTimer = setInterval(function () { var u = SQ.$("hostUhr"); if (u) u.textContent = restText(); }, 250);
+  document.querySelectorAll("#timerLeiste [data-sek]").forEach(function (b) { b.addEventListener("click", function () { timerStart(Number(b.getAttribute("data-sek"))); }); });
+  SQ.$("timerStopp").addEventListener("click", timerStopp);
+  uhrTimer = setInterval(function () { var u = SQ.$("hostUhr"); if (u) u.textContent = restText(); var s = SQ.$("timerStand"); if (s && R && R.mcEnde) s.textContent = restText(); }, 250);
   SQ.beiSprache(function () { if (R) render(); });
   // Im Hintergrund drosselt der Browser das Zeichnen; beim Zurückkommen sofort den aktuellen Stand zeigen
   document.addEventListener("visibilitychange", function () { if (R && !document.hidden) render(); });
 
   // Testzugriff (nur lesend gedacht, für die lokalen Tests)
   SQ.host._test = { raum: function () { return R; }, richtig: richtig, falsch: falsch, weiter: weiterKnopf, zurueck: zurueckKnopf, aufloesen: aufloesen, reset: buzzerZuruecksetzen,
-    eingabeSchliessen: eingabeSchliessen, eingabeMarkieren: eingabeMarkieren };
+    eingabeSchliessen: eingabeSchliessen, eingabeMarkieren: eingabeMarkieren, timerStart: timerStart, timerStopp: timerStopp };
 
   // Nach Neuladen: laufenden Raum automatisch fortsetzen
   if (SQ.ss.get(SS_KEY, "")) fortsetzen();

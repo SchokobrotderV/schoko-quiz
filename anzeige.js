@@ -7,6 +7,7 @@
   var transparent = p.get("transparent") === "1";
   var zeigePunkte = p.get("punkte") !== "0";
   var tonErlaubt = p.get("ton") !== "0";
+  var vorherZeitUm = undefined; // undefined = noch kein Stand (beim ersten Stand keinen Ton)
   var z = null, frage = null, verbunden = false, deadline = null, vorherErster = null, vorherUrteil = null, qrFuer = "", buzzKey = "";
 
   if (transparent) document.documentElement.classList.add("transparent");
@@ -47,7 +48,11 @@
   function neu(d) {
     if (d.frage !== undefined) frage = d.frage;
     z = d;
-    deadline = d.mc && d.mc.restMs !== null && d.mc.restMs !== undefined ? performance.now() + d.mc.restMs : null;
+    var rest = d.timer ? d.timer.restMs : (d.mc ? d.mc.restMs : null);
+    deadline = rest !== null && rest !== undefined ? performance.now() + rest : null;
+    var zu = d.zeitUm ? d.nr + ":" + d.runde : null;
+    if (zu && zu !== vorherZeitUm && vorherZeitUm !== undefined) ton(SQ.ton.zeitUm);
+    vorherZeitUm = zu;
     var erster = d.buzzes[0] ? d.buzzes[0].id + ":" + d.runde : null;
     if (erster && erster !== vorherErster) ton(SQ.ton.buzz);
     vorherErster = erster;
@@ -127,7 +132,8 @@
         opt.appendChild(n.length ? h("div", { class: "anz-eingabe-richtig", text: t("anzEingabeRichtig", n.join(", ")) }) : h("div", { class: "anz-eingabe-niemand", text: t("anzEingabeNiemand") }));
       }
     }
-    $("anzUhr").hidden = !(deadline && !z.aufgeloest);
+    $("anzUhr").hidden = !((deadline || z.zeitUm) && !z.aufgeloest);
+    $("anzUhr").classList.toggle("aus", !!z.zeitUm);
     uhr();
     var los = $("anzLoesung");
     los.hidden = !(z.aufgeloest && z.loesung && z.loesung.antwort);
@@ -156,14 +162,20 @@
       b.appendChild(h("div", { class: "anz-buzz-offen", text: t("anzBuzzerOffen") }));
     }
   }
-  function uhr() { var u = $("anzUhr"); if (!u.hidden && deadline) u.textContent = Math.ceil(Math.max(0, deadline - performance.now()) / 1000) + " s"; }
+  function uhr() {
+    var u = $("anzUhr"); if (u.hidden) return;
+    if (z && z.zeitUm) { u.textContent = "⏰ " + t("zeitAbgelaufen"); return; }
+    if (!deadline) return;
+    var s = Math.ceil(Math.max(0, deadline - performance.now()) / 1000);
+    u.textContent = s + " s"; u.classList.toggle("knapp", s <= 5);
+  }
   setInterval(uhr, 250);
 
   function renderEnde() {
     var box = SQ.leere($("anzEnde"));
     box.appendChild(h("div", { class: "anz-gross", text: t("endeTitel") }));
     var ol = h("ol", { class: "podium anz-podium" });
-    z.spieler.slice(0, 5).forEach(function (s, i) { ol.appendChild(h("li", { class: "platz" + (i + 1) }, h("span", { class: "platz-nr", text: (i + 1) + "." }), h("span", { class: "platz-name", text: s.name }), h("span", { class: "platz-punkte", text: t("punkteKurz", s.punkte) }))); });
+    z.spieler.slice(0, 5).forEach(function (s, i) { var p = s.platz || i + 1; ol.appendChild(h("li", { class: "platz" + p }, h("span", { class: "platz-nr", text: p + "." }), h("span", { class: "platz-name", text: s.name }), h("span", { class: "platz-punkte", text: t("punkteKurz", s.punkte) }))); });
     box.appendChild(ol);
   }
 
@@ -172,7 +184,7 @@
     var dran = z.buzzes[0] && !(z.urteil && z.urteil.richtig) ? z.buzzes[0].id : null;
     z.spieler.slice(0, 10).forEach(function (s, i) {
       ol.appendChild(h("li", { class: (s.id === dran ? "dran" : "") + (s.online ? "" : " offline") },
-        h("span", { class: "rang-nr", text: (i + 1) + "." }), h("span", { class: "rang-name", text: s.name }), h("span", { class: "rang-punkte", text: s.punkte })));
+        h("span", { class: "rang-nr", text: (s.platz || i + 1) + "." }), h("span", { class: "rang-name", text: s.name }), h("span", { class: "rang-punkte", text: s.punkte })));
     });
     if (!z.spieler.length) ol.appendChild(h("li", { class: "leer-text", text: t("anzNochNiemand") }));
   }
